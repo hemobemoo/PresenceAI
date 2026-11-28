@@ -346,6 +346,26 @@ def test_download_retries_a_busy_server_then_succeeds(tmp_path, monkeypatch):
     assert rec["retries"] == 2 and waits == [15.0, 30.0] and len(calls) == 3
 
 
+def test_download_retries_a_throttling_403(tmp_path, monkeypatch):
+    # ADR 0029 §12: the AMI server answered 403 to one headset in the Kaggle T1 run while it
+    # answered 503 to every file
+    import urllib.error
+
+    calls, waits = [], []
+
+    def blocked(url, dest):
+        calls.append(url)
+        if len(calls) < 2:
+            raise urllib.error.HTTPError(url, 403, "Forbidden", None, None)  # type: ignore[arg-type]
+        dest.write_bytes(b"ok")
+        return hashlib.sha256(b"ok").hexdigest(), 2
+
+    monkeypatch.setattr(fetch, "_fetch_once", blocked)
+    rec = fetch.download("https://example.org/a.wav", tmp_path / "a.wav", sleep=waits.append)
+    assert rec["retries"] == 1 and waits == [15.0]
+    assert fetch.RETRY_WAITS_S[-1] == 900 and sum(fetch.RETRY_WAITS_S) == 2745
+
+
 def test_download_does_not_retry_a_missing_file(tmp_path, monkeypatch):
     import urllib.error
 

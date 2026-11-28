@@ -66,8 +66,11 @@ def require_colab(env: Mapping[str, str] | None = None) -> None:
         )
 
 
-RETRY_STATUS = {429, 500, 502, 503, 504}
-RETRY_WAITS_S = (15, 30, 60, 120, 240, 480)  # run d2: the AMI server answered 503 after 50 files
+# 403 too (ADR 0029 §12): in the Kaggle T1 run the AMI server answered 403 to one headset while
+# it answered 503 to every file, so a busy or throttling server; a wrong pin still fails at once.
+RETRY_STATUS = {403, 429, 500, 502, 503, 504}
+# run d2: 503 after 50 files; run b4: 503 after the 6th retry; up to about 46 min per file now
+RETRY_WAITS_S = (15, 30, 60, 120, 240, 480, 900, 900)
 
 
 def _wait_s(err: Exception, attempt: int) -> float:
@@ -147,9 +150,9 @@ def download(
 ) -> dict[str, Any]:
     """Stream url to dest; return {url, bytes, sha256, retries, from_cache}. A pinned file in
     `cache_dir` that verifies is used without any request; a downloaded pinned file is added to
-    the cache. A busy server (429/5xx), a reset or a timeout is retried after 15 s, 30 s, ... 480 s
-    (or the server's Retry-After); any other HTTP error stops at once. A pinned hash must match,
-    else dest is deleted and ValueError is raised."""
+    the cache. A busy or throttling server (403/429/5xx), a reset or a timeout is retried after
+    15 s, 30 s, ... 900 s (or the server's Retry-After); any other HTTP error stops at once. A
+    pinned hash must match, else dest is deleted and ValueError is raised."""
     if not url.startswith(("https://", "file://")):
         raise ValueError(f"refusing non-https url: {url}")
     dest.parent.mkdir(parents=True, exist_ok=True)
