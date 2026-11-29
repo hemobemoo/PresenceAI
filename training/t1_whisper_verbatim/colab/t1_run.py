@@ -13,7 +13,8 @@ converted candidates to the Drive work folder next to it, never into the zip):
 6. publish    - the picked model to the owner's private HF repo; commit SHA and file hashes.
 7. load_check - faster-whisper loads it on CPU (int8) and decodes one clip.
 8. e3_t1      - E3 test sets with condition t1, by the E3 code itself (ADR 0029 §7).
-9. per_window - PodcastFillers per-window conditions, report-only (ADR 0028 §12, ADR 0029 §8).
+9. per_window - PodcastFillers per-window conditions, report-only (ADR 0028 §12 as amended
+                2026-11-29, ADR 0029 §8; perwindow.py).
 HF_TOKEN (Colab Secret, write token for the T1 repo only) is used by name and never printed.
 """
 
@@ -41,6 +42,7 @@ sys.path.insert(0, str(LIB))
 
 import chunks  # noqa: E402
 import e3_run as e3  # noqa: E402  (the built E3 script: same protocol, same code)
+import perwindow  # noqa: E402
 import t1merge  # noqa: E402
 import t1pick  # noqa: E402
 
@@ -369,77 +371,16 @@ def stage_load_check(epoch):
 # ---------------------------------------------------------------- stage 9: per window
 
 
-def vad_regions(audio):
-    from faster_whisper import vad as fw_vad
-
-    v = CONFIG["app_vad"]
-    opts = fw_vad.VadOptions(
-        threshold=v["threshold"],
-        min_speech_duration_ms=v["min_speech_duration_ms"],
-        min_silence_duration_ms=v["min_silence_duration_ms"],
-        speech_pad_ms=v["speech_pad_ms"],
-    )
-    stamps = fw_vad.get_speech_timestamps(audio, opts, sampling_rate=16000)
-    return [(s["start"] / 16000, s["end"] / 16000) for s in stamps]
-
-
 def stage_per_window(t1_model):
-    pw = E3["per_window"]
-    eps = sorted(read_json("items/podcastfillers_test_events.json"))
-    plans = read_json("items/pf_chunks.json") or {}
-    base = load(WORK / "model")
+    """One chunk plan per episode, both conditions on it (perwindow.py, ADR 0028 §12 as amended
+    2026-11-29)."""
     models = {
-        "base_initial_prompt_per_window": (base, "base_initial_prompt"),
+        "base_initial_prompt_per_window": (load(WORK / "model"), "base_initial_prompt"),
         "t1_per_window": (t1_model, "t1"),
     }
-    for ep in eps:
-        audio = None
-        if ep not in plans:
-            audio = e3.decode_audio(WORK / "pf_wav" / f"{ep}.wav")
-            regs = vad_regions(audio)
-            plans[ep] = {
-                "regions": len(regs),
-                "chunks": chunks.plan_chunks(regs, len(audio) / 16000, pw["max_chunk_s"]),
-            }
-            write_json("items/pf_chunks.json", plans)
-        for cond, (model, how) in models.items():
-            rel = f"hyps/{cond}.jsonl"
-            if any(r["id"] == ep for r in read_jsonl(rel)):
-                continue
-            if audio is None:
-                audio = e3.decode_audio(WORK / "pf_wav" / f"{ep}.wav")
-            words = []
-            for s, e in plans[ep]["chunks"]:
-                _, w = e3.transcribe(model, audio[int(s * 16000) : int(e * 16000)], how)
-                words += [(t, round(a + s, 3), round(b + s, 3)) for t, a, b in w]
-            append_jsonl(
-                rel,
-                {
-                    "dataset": "podcastfillers",
-                    "id": ep,
-                    "text": " ".join(t for t, _, _ in words),
-                    "words": words,
-                },
-            )
-        log(f"per window {ep}: {len(plans[ep]['chunks'])} chunks")
-    pf, b = E3["podcastfillers"], E3["bootstrap"]
-    events = read_json("items/podcastfillers_test_events.json")
-    out = {}
-    for cond in models:
-        units = {}
-        for h in read_jsonl(f"hyps/{cond}.jsonl"):
-            hypev = sc.hyp_filler_events(h["words"], pf["hypothesis_family"])
-            refev = [sc.Event(s, e) for s, e in events[h["id"]]]
-            units[h["id"]] = sc.time_match(hypev, refev, pf["match_tolerance_s"])
-        out[cond] = {
-            "podcastfillers_test": {
-                **e3.summarise(units, b, "episode", deciding=False),
-                "precision_is_lower_bound": True,
-                "report_only": True,
-            }
-        }
-        write_json(f"units/{cond}.json", {"podcastfillers_test": e3.counts_table(units)})
-    write_json("per_window_metrics.json", out)
+    if list(models) != E3["per_window"]["conditions"]:
+        raise ValueError("conditions differ from configs/evaluation.yaml e3.per_window")
+    perwindow.run(e3, chunks, models, CONFIG["app_vad"], E3["per_window"])
 
 
 # ---------------------------------------------------------------- main

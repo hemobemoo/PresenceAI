@@ -162,8 +162,12 @@ e3:                                  # ADR 0012; filler detection (FINAL_10 E3).
     conditions: [base_initial_prompt_per_window, t1_per_window]
     vad: default.yaml speech.vad     # the app's Silero settings, unchanged
     max_chunk_s: 30.0                # a chunk spans at most 30 s (first region start to last end)
-    cut: pause_midpoint              # cut in the middle of the pause; chunks cover the episode
-    long_region: cut_every_max_chunk # a region over 30 s is cut every 30 s
+    # Amended 2026-11-29 (owner; ADR 0028 §12): run r1's planner made 8 ms chunks and
+    # faster-whisper's word alignment failed on them; no per-window number existed yet.
+    cut: pause_midpoint_overflow     # each side to the pause middle; what one side cannot take goes to the other
+    long_region: equal_parts         # a region over 30 s: the fewest equal parts of at most 30 s
+    min_unclaimed_pause_s: 1.0       # a pause part no chunk can take: decoded if >= 1 s, else skipped and reported
+    same_plan_for_all_conditions: true
     decoding: e3.decoding            # the §1 settings; word times shifted by the chunk start
   bootstrap:
     resamples: 1000

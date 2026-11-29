@@ -79,52 +79,119 @@ def test_adr_0029_is_proposed_and_names_the_rules():
     assert "the line is not moved" in text
 
 
-# --- chunk planner (ADR 0028 §12, ADR 0029 §8) ----------------------------------------------
+# --- chunk planner (ADR 0028 §12 as amended 2026-11-29, ADR 0029 §8) ----------------------
 
 
-def _check_cover(cs, duration, max_s=30.0):
-    assert cs[0][0] == 0.0 and cs[-1][1] == pytest.approx(duration)
-    for (_, e), (s, _) in itertools.pairwise(cs):
-        assert s == pytest.approx(e)  # contiguous: no audio dropped
-    assert all(e - s <= max_s + 1e-9 and e > s for s, e in cs)
+def _check_cover(plan, duration, max_s=30.0, min_s=1.0):
+    parts = sorted(plan.chunks + plan.skipped)
+    assert parts[0][0] == pytest.approx(0.0) and parts[-1][1] == pytest.approx(duration)
+    for (_, e), (s, _) in itertools.pairwise(parts):
+        assert s == pytest.approx(e)  # contiguous: only the reported skipped parts are not decoded
+    assert all(e - s <= max_s + 1e-9 and e > s for s, e in plan.chunks)
+    assert all(e - s < min_s for s, e in plan.skipped)
 
 
 def test_chunks_join_regions_up_to_30_s_and_cut_in_the_middle_of_the_pause():
     regs = [(1.0, 10.0), (12.0, 20.0), (40.0, 50.0)]
-    cs = chunks.plan_chunks(regs, 60.0)
-    _check_cover(cs, 60.0)
-    assert len(cs) == 2
-    assert cs[0][1] == pytest.approx(30.0)  # middle of the 20-40 s pause
-    assert cs[0][0] <= 1.0 and cs[1][0] <= 40.0
+    plan = chunks.plan_chunks(regs, 60.0)
+    _check_cover(plan, 60.0)
+    assert len(plan.chunks) == 2 and plan.skipped == []
+    assert plan.chunks[0][1] == pytest.approx(30.0)  # middle of the 20-40 s pause
+    assert plan.chunks[0][0] <= 1.0 and plan.chunks[1][0] <= 40.0
 
 
-def test_chunks_never_exceed_30_s_and_a_long_pause_gets_its_own_chunk():
+def test_a_long_pause_nobody_can_take_is_decoded_in_equal_parts():
     regs = [(0.0, 25.0), (100.0, 125.0)]
-    cs = chunks.plan_chunks(regs, 125.0)
-    _check_cover(cs, 125.0)
-    assert cs[0] == (0.0, 30.0)  # 5 s of slack, all to the right (none needed on the left)
-    middle = [c for c in cs if c[0] >= 30.0 and c[1] <= 95.0]
-    assert middle and all(e - s <= 30.0 for s, e in middle)  # the pause part nobody could take
+    plan = chunks.plan_chunks(regs, 125.0)
+    _check_cover(plan, 125.0)
+    assert plan.chunks[0] == (0.0, 30.0)  # 5 s of slack, all to the right (none needed on the left)
+    middle = [c for c in plan.chunks if c[0] >= 30.0 and c[1] <= 95.0]
+    assert len(middle) == 3 and {round(e - s, 6) for s, e in middle} == {21.666667}
 
 
-def test_a_region_over_30_s_is_cut_every_30_s():
-    cs = chunks.plan_chunks([(0.0, 70.0)], 70.0)
-    _check_cover(cs, 70.0)
-    assert cs == [(0.0, 30.0), (30.0, 60.0), (60.0, 70.0)]
+def test_a_region_over_30_s_is_cut_into_equal_parts():
+    plan = chunks.plan_chunks([(0.0, 70.0)], 70.0)
+    _check_cover(plan, 70.0)
+    assert [(round(s, 6), round(e, 6)) for s, e in plan.chunks] == [
+        (0.0, 23.333333),
+        (23.333333, 46.666667),
+        (46.666667, 70.0),
+    ]
+
+
+def test_leftover_speech_makes_no_sliver():
+    """The run-r1 case: a region a few ms over 30 s gave an 8 ms chunk (cut every 30 s)."""
+    plan = chunks.plan_chunks([(52.856, 82.88)], 112.0)
+    _check_cover(plan, 112.0)
+    assert min(e - s for s, e in plan.chunks) > 14.0 and plan.skipped == []
+
+
+def test_leftover_pause_goes_to_the_side_that_has_room():
+    """The run-r1 case: B is full (30 s of speech), so A takes the whole pause, not half of it."""
+    regs = [(0.0, 27.5), (27.74, 57.74)]
+    plan = chunks.plan_chunks(regs, 57.74)
+    _check_cover(plan, 57.74)
+    assert plan.chunks == [(0.0, 27.74), (27.74, 57.74)] and plan.skipped == []
+
+
+def test_an_unclaimed_pause_part_under_1_s_is_skipped_and_reported():
+    regs = [(0.0, 30.0), (30.24, 60.24)]  # both sides full
+    plan = chunks.plan_chunks(regs, 60.24)
+    _check_cover(plan, 60.24)
+    assert plan.chunks == [(0.0, 30.0), (30.24, 60.24)]
+    assert plan.skipped == [(30.0, 30.24)]
+    assert chunks.events_in(plan.skipped, [(30.1, 30.4), (29.0, 29.9), (31.0, 31.5)]) == 1
+
+
+def test_an_unclaimed_pause_part_of_1_s_or_more_is_decoded():
+    regs = [(0.0, 30.0), (31.5, 61.5)]
+    plan = chunks.plan_chunks(regs, 61.5)
+    _check_cover(plan, 61.5)
+    assert plan.chunks == [(0.0, 30.0), (30.0, 31.5), (31.5, 61.5)] and plan.skipped == []
 
 
 def test_no_speech_still_covers_the_recording():
-    assert chunks.plan_chunks([], 65.0) == [(0.0, 30.0), (30.0, 60.0), (60.0, 65.0)]
-    assert chunks.plan_chunks([], 0.0) == []
+    plan = chunks.plan_chunks([], 65.0)
+    _check_cover(plan, 65.0)
+    assert len(plan.chunks) == 3 and plan.skipped == []
+    assert chunks.plan_chunks([], 0.0) == ([], [])
+    assert chunks.plan_chunks([], 0.5) == ([], [(0.0, 0.5)])
 
 
 def test_every_region_lies_inside_one_chunk():
     regs = [(0.5, 3.0), (3.2, 9.0), (9.1, 29.0), (31.0, 33.0), (33.5, 61.0), (70.0, 71.0)]
-    cs = chunks.plan_chunks(regs, 80.0)
-    _check_cover(cs, 80.0)
+    plan = chunks.plan_chunks(regs, 80.0)
+    _check_cover(plan, 80.0)
     for s, e in regs:
         if e - s <= 30.0:
-            assert any(a <= s and e <= b + 1e-9 for a, b in cs), (s, e)
+            assert any(a <= s and e <= b + 1e-9 for a, b in plan.chunks), (s, e)
+
+
+def test_minimum_chunk_length_on_random_vad_output():
+    """With the app's VAD (speech >= 0.25 s, pauses >= 0.1 s) no decoded chunk is shorter than
+    0.25 s, so none is near the 10 ms that broke faster-whisper; skipped parts hold no speech."""
+    import random
+
+    rng = random.Random(20261129)  # noqa: S311 (test data, not security)
+    for _ in range(400):
+        t, regs = rng.uniform(0.0, 3.0), []
+        for _ in range(rng.randint(0, 60)):
+            s = t + rng.choice([rng.uniform(0.1, 0.4), rng.uniform(0.1, 3.0), rng.uniform(5, 40)])
+            e = s + rng.choice(
+                [rng.uniform(0.25, 2.0), rng.uniform(2.0, 29.0), rng.uniform(29, 75)]
+            )
+            regs.append((s, e))
+            t = e
+        duration = t + rng.uniform(0.0, 5.0)
+        plan = chunks.plan_chunks(regs, duration)
+        if duration <= 0:
+            continue
+        _check_cover(plan, duration)
+        assert all(e - s >= 0.25 - 1e-9 for s, e in plan.chunks)
+        assert not any(s < b and e > a for a, b in plan.skipped for s, e in regs)
+        for s, e in regs:
+            if e - s <= 30.0:
+                assert any(a <= s + 1e-9 and e <= b + 1e-9 for a, b in plan.chunks), (s, e)
 
 
 # --- dev pick (ADR 0029 §5) -----------------------------------------------------------------
@@ -216,7 +283,14 @@ def test_build_embeds_the_e3_script_and_orders_the_stages(tmp_path):
     assert setup.index("unsloth==") < setup.index("faster-whisper==")
     assert "userdata.get('HF_TOKEN')" in src and "DELETE_RUNTIME = False" in cells[-1]
     mods = json.loads(_between(body, 'MODULES = json.loads(r"""'))
-    assert set(mods) == {"e3_run.py", "t1train.py", "t1merge.py", "chunks.py", "t1pick.py"}
+    assert set(mods) == {
+        "e3_run.py",
+        "t1train.py",
+        "t1merge.py",
+        "chunks.py",
+        "t1pick.py",
+        "perwindow.py",
+    }
     e3body = base64.b64decode(mods["e3_run.py"]).decode("utf-8")
     ast.parse(e3body)
     assert "def convert(src, dst)" in e3body and 'f"units/{cond}.json"' in e3body
@@ -429,3 +503,119 @@ def test_cloud_guard_accepts_colab_or_kaggle_only(monkeypatch):
     monkeypatch.setattr(fetch.Path, "is_dir", lambda self: True)
     fetch.require_cloud({"KAGGLE_KERNEL_RUN_TYPE": "Batch"})
     fetch.require_cloud({"COLAB_RELEASE_TAG": "x"})
+
+
+# --- per-window-only run (ADR 0028 §12 as amended 2026-11-29, ADR 0029 §14) -----------------
+
+
+def test_pw_build_reads_the_published_t1_and_never_trains_or_uploads(tmp_path):
+    nb = json.loads(ct1.build_pw("t", tmp_path).read_text(encoding="utf-8"))
+    cells = ["".join(c["source"]) for c in nb["cells"] if c["cell_type"] == "code"]
+    body = (tmp_path / "pw_run.py").read_text(encoding="utf-8")
+    ast.parse(body)
+    src = "".join(cells)
+    assert "'T4' in gpu" in src and "MyDrive/presenceai_p4/t1r1pw_t/t1r1pw" in src
+    assert "presenceai_data" in src and "userdata.get('HF_TOKEN')" in src
+    assert "unsloth" not in src  # no training environment
+    mods = json.loads(_between(body, 'MODULES = json.loads(r"""'))
+    assert set(mods) == {"e3_run.py", "chunks.py", "perwindow.py"}
+    cfg = json.loads(_between(body, 'CONFIG = json.loads(r"""'))
+    info = json.loads(
+        (ct1.RESULTS / "r1_20261128-r1" / "run_info.json").read_text(encoding="utf-8")
+    )
+    assert cfg["published"] == info["published"]  # commit and hashes recorded at upload
+    assert cfg["published"]["commit"].startswith("838c0cd")
+    assert cfg["e3"]["per_window"] == EV["e3"]["per_window"] and cfg["ct2_folder"] == "ct2-int8"
+    for banned in ("upload_folder", "stage_train", "stage_pick", "e3.stage_data()", "print(tok"):
+        assert banned not in body, banned
+    run = body.split("def main():", 1)[1]
+    order = [
+        run.index(s)
+        for s in ("e3.stage_model()", "stage_t1_model()", "stage_pf_data()", "perwindow.run(")
+    ]
+    assert order == sorted(order)
+    assert 'raise ValueError(f"{rel} differs from the hash recorded at upload")' in body
+
+
+class _FakeE3:
+    """The e3_run names perwindow.run uses, on a dict instead of Drive."""
+
+    def __init__(self, events):
+        self.files: dict[str, Any] = {"items/podcastfillers_test_events.json": events}
+        self.WORK = Path("/nowhere")
+        self.sc = sc
+        self.E3 = EV["e3"]
+        self.decoded: list[tuple[str, float]] = []
+
+    def read_json(self, rel):
+        return json.loads(json.dumps(self.files[rel])) if rel in self.files else None
+
+    def write_json(self, rel, data):
+        self.files[rel] = json.loads(json.dumps(data))
+
+    def read_jsonl(self, rel):
+        return list(self.files.get(rel, []))
+
+    def append_jsonl(self, rel, row):
+        self.files.setdefault(rel, []).append(json.loads(json.dumps(row)))
+
+    def decode_audio(self, path):
+        import numpy as np
+
+        return np.zeros(int(62.0 * 16000), dtype="float32")
+
+    def transcribe(self, model, audio, how):
+        self.decoded.append((how, round(len(audio) / 16000, 2)))
+        return "um", [("um", 0.1, 0.3)]
+
+    def log(self, *a):
+        pass
+
+    def summarise(self, units, b, unit, deciding):
+        tot = sum(units.values(), start=sc.Counts())
+        return {**sc.prf(tot), "units": len(units), "bootstrap_unit": unit, "deciding": deciding}
+
+    def counts_table(self, units):
+        return {k: [c.tp, c.fp, c.fn] for k, c in sorted(units.items())}
+
+
+def test_perwindow_uses_one_plan_for_both_conditions_and_reports_skipped_parts(monkeypatch):
+    pw: Any = _load("perwindow", T1 / "colab" / "perwindow.py")
+    regs = [(0.0, 30.0), (30.24, 60.24)]  # both full: 0.24 s unclaimed, then a 1.76 s tail
+    monkeypatch.setattr(pw, "vad_regions", lambda audio, vad: regs)
+    events = {"ep1": [[30.1, 30.3], [0.1, 0.3], [45.0, 45.2]]}
+    e3 = _FakeE3(events)
+    models = {
+        "base_initial_prompt_per_window": ("b", "base_initial_prompt"),
+        "t1_per_window": ("t", "t1"),
+    }
+    out = pw.run(e3, chunks, models, {}, EV["e3"]["per_window"])
+    plan = e3.files["items/pf_chunks.json"]["ep1"]
+    assert plan["skipped"] == [[30.0, 30.24]]
+    lens = [round(e - s, 2) for s, e in plan["chunks"]]
+    assert lens == [30.0, 30.0, 1.76]
+    for how in ("base_initial_prompt", "t1"):  # the same chunks for both rows
+        assert [x for h, x in e3.decoded if h == how] == lens
+    rep = out["skipped_pause_parts"]
+    assert rep["per_episode"]["ep1"] == {
+        "parts": 1,
+        "seconds": 0.24,
+        "uh_um_events_overlapping": 1,
+        "uh_um_events": 3,
+    }
+    assert set(out) >= {"base_initial_prompt_per_window", "t1_per_window", "plan"}
+    n = len(e3.decoded)
+    pw.run(e3, chunks, models, {}, EV["e3"]["per_window"])  # a rerun decodes nothing again
+    assert len(e3.decoded) == n
+
+
+def test_perwindow_stops_before_decoding_a_sub_frame_chunk(monkeypatch):
+    pw: Any = _load("perwindow", T1 / "colab" / "perwindow.py")
+    monkeypatch.setattr(pw, "vad_regions", lambda audio, vad: [(0.0, 10.0)])
+    monkeypatch.setattr(
+        chunks, "plan_chunks", lambda *a: chunks.ChunkPlan([(0.0, 0.008), (0.008, 62.0)], [])
+    )
+    e3 = _FakeE3({"ep1": []})
+    with pytest.raises(ValueError, match=r"under 0.1 s"):
+        pw.run(e3, chunks, {"t1_per_window": ("t", "t1")}, {}, EV["e3"]["per_window"])
+    assert e3.decoded == []

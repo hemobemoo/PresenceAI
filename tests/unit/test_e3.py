@@ -566,6 +566,9 @@ def test_per_window_conditions_are_fixed_report_only_and_use_the_apps_vad():
     assert pw["sets"] == ["podcastfillers_test"]
     assert pw["conditions"] == ["base_initial_prompt_per_window", "t1_per_window"]
     assert pw["vad"] == "default.yaml speech.vad" and "vad" in DEFAULT["speech"]
-    assert pw["max_chunk_s"] == 30.0 and pw["cut"] == "pause_midpoint"
+    # amended 2026-11-29 (owner), before any per-window number: no sliver chunks
+    assert pw["max_chunk_s"] == 30.0 and pw["cut"] == "pause_midpoint_overflow"
+    assert pw["long_region"] == "equal_parts" and pw["min_unclaimed_pause_s"] == 1.0
+    assert pw["same_plan_for_all_conditions"] is True
     assert pw["decoding"] == "e3.decoding"
     assert not any("per_window" in str(v) for v in EV["t1"].values())
