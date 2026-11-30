@@ -233,6 +233,7 @@ public_data:                         # ADR 0026 §1 / DATA_SOURCES §1-4; fetche
     sha256_files:                    # loaded into sha256 (pins must agree across files)
       - configs/pins/ami_headsets.json        # 140 T1 training headsets, run d3 (ADR 0027 §6)
       - configs/pins/ami_test_headsets.json   # 112 E3 test headsets, run b3 (ADR 0028 §8)
+      - configs/pins/ami_dev_headsets.json    # 47 E3 dev headsets, run r1 (ADR 0029 §6, §13)
   librispeech_test_clean:
     url: https://www.openslr.org/resources/12/test-clean.tar.gz
     sha256: 39fde525e59672dc6d1551919b1478f724438a95aa55f874b576be21967e6c23  # run d3, 346,663,984 bytes

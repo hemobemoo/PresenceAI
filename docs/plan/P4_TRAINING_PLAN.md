@@ -121,6 +121,8 @@ inputs, rest of the C2 test part untouched.
    **Done (ADR 0029 accepted 2026-11-30):** T1-r1 passes 8 of 8; on AMI a gain over the prompt
    is not shown; on PodcastFillers T1 beats the prompt repeated in every window (§13–14).
 5. **PR-5** T1-r2 (+ r3), pick on dev, private HF repo, `configs/models.yaml: t1_verbatim`,
-   `download_models.py`, model card draft.
+   `download_models.py`, model card draft. **ADR 0030 (proposed):** r2 = r1's values + the pinned
+   AMI manifest; pick across runs on each run's own dev pick; ship gate = ADR 0026 §4 (else the
+   other run's pick, else base); r3 (turbo) not run, future work.
 6. **PR-6** T3 v0 (independent; any time after PR-1).
 7. **PR-7** T2-a: prompt builder, pair schemas, builder/filter, E11 draw, pilots.

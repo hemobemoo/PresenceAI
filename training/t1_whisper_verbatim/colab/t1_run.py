@@ -1,20 +1,24 @@
-"""T1-r1 on Google Colab, T4 (ADR 0029). Built by colab_t1.py; do not run locally.
+"""A named T1 run (r1: ADR 0029; r2: ADR 0030) on Google Colab, T4. Built by colab_t1.py; do not
+run locally. The run's name and values come from configs/training.yaml t1.<run>.
 
 Stages (each resumable; results to P4_OUT on the owner's Drive as they finish; checkpoints and
 converted candidates to the Drive work folder next to it, never into the zip):
 0. ds_check   - the DisfluencySpeech builder check (ADR 0027 §6), as in E3.
 1. model      - the app's whisper-small, checked and converted exactly as in E3 (ADR 0028 §1);
                 the pinned HF files are kept for training and merging.
-2. train_data - DisfluencySpeech train and validation (T1 text builder) to local parquet.
-3. train      - Unsloth LoRA, configs/training.yaml t1.r1 (ADR 0029 §2), own process.
+2. train_data - DisfluencySpeech train and validation (T1 text builder) to local parquet; for
+                r2 also the AMI training clips from the pinned manifest (ADR 0030 §1).
+3. train      - Unsloth LoRA, configs/training.yaml t1.<run> (ADR 0029 §2), own process.
 4. dev_data   - AMI dev segments and headsets (pinned on first download, ADR 0029 §6).
 5. pick       - every epoch merged, converted with the app's converter, decoded with the app's
                 settings on DisfluencySpeech val + AMI dev; pick on dev only (ADR 0029 §5).
-6. publish    - the picked model to the owner's private HF repo; commit SHA and file hashes.
+6. publish    - the picked model to the owner's private HF repo; commit SHA, file hashes and
+                the run's tag (ADR 0030 §6).
 7. load_check - faster-whisper loads it on CPU (int8) and decodes one clip.
 8. e3_t1      - E3 test sets with condition t1, by the E3 code itself (ADR 0029 §7).
 9. per_window - PodcastFillers per-window conditions, report-only (ADR 0028 §12 as amended
-                2026-11-29, ADR 0029 §8; perwindow.py).
+                2026-11-29, ADR 0029 §8; perwindow.py). With an embedded chunk plan (r2: run
+                pw1's, ADR 0030 §5) only the T1 row is decoded, on exactly that plan.
 HF_TOKEN (Colab Secret, write token for the T1 repo only) is used by name and never printed.
 """
 
@@ -43,6 +47,7 @@ sys.path.insert(0, str(LIB))
 import chunks  # noqa: E402
 import e3_run as e3  # noqa: E402  (the built E3 script: same protocol, same code)
 import perwindow  # noqa: E402
+import prepare_data  # noqa: E402
 import t1merge  # noqa: E402
 import t1pick  # noqa: E402
 
@@ -53,7 +58,8 @@ OUT, WORK = e3.OUT, e3.WORK
 WORKD = Path(os.environ["P4_WORKD"]) if os.environ.get("P4_WORKD") else OUT.parent / "work"
 SCRIPT_SHA = hashlib.sha256(Path(__file__).read_bytes()).hexdigest()
 TR, E3 = CONFIG["training"], CONFIG["e3"]
-RUN = TR["t1"]["r1"]
+RUN_NAME = CONFIG["run_name"]  # r1, r2, ... (a new name for any change, ADR 0029 §1)
+RUN = TR["t1"][RUN_NAME]
 PICK, PUB = TR["t1"]["pick"], TR["t1"]["publish"]
 HES, BACK = e3.HES, e3.BACK
 log, write_json, read_json, read_jsonl, append_jsonl = (
@@ -90,7 +96,7 @@ def sub(mode, args):
 # ---------------------------------------------------------------- stage 2: training data
 
 
-def stage_train_data():
+def stage_train_data(with_ami=True):
     import pyarrow as pa
     import pyarrow.parquet as pq
 
@@ -109,7 +115,67 @@ def stage_train_data():
         pq.write_table(tab, WORK / "ds" / f"{split}.parquet")
         counts[split] = len(rows)
     log(f"DisfluencySpeech: {counts}")
+    if with_ami and "ami_train_manifest" in RUN["data"]:  # not needed once training is done
+        counts["ami_train"] = stage_ami_train()
     return counts
+
+
+class ManifestChangedError(RuntimeError):
+    pass
+
+
+def stage_ami_train():
+    """AMI training clips from the pinned T1 manifest (ADR 0027 §6, ADR 0030 §1): the manifest is
+    rebuilt from the pinned annotation zip and must hash to the pin; each segment is cut from
+    its pinned headset at 16 kHz and stored as FLAC with the manifest's T1 text."""
+    import io
+
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+    import soundfile as sf
+
+    out = WORK / "ami_manifest"
+    summary = prepare_data.build(e3.ami_root(), e3.CONFIG, out)
+    write_json(
+        "ami_train_manifest.json",
+        {k: summary[k] for k in ("manifest_sha256", "segments", "speech_hours_kept", "headsets")},
+    )
+    pinned = e3.T1["ami"]["manifest_sha256"]
+    if summary["manifest_sha256"] != pinned:
+        raise ManifestChangedError(f"manifest {summary['manifest_sha256']} differs from {pinned}")
+    segs = [json.loads(x) for x in (out / "manifest.jsonl").read_text("utf-8").splitlines()]
+    by_headset = {}
+    for s in segs:
+        by_headset.setdefault((s["meeting"], s["channel"]), []).append(s)
+    pins = e3.PD["ami_headset"].get("sha256") or {}
+    ids, audio, text = [], [], []
+    for (meeting, channel), ss in sorted(by_headset.items()):
+        name = f"{meeting}.Headset-{channel}.wav"
+        if not pins.get(name):
+            raise ValueError(f"AMI training headset {name} has no pin")
+        dest = WORK / "ami_train_audio" / name
+        url = e3.PD["ami_headset"]["url"].format(meeting=meeting, channel=channel)
+        fetch.download(url, dest, pins[name], cache_dir=e3.cache("ami_headsets"))
+        x = e3.decode_audio(dest)
+        for s in ss:
+            buf = io.BytesIO()
+            sf.write(buf, x[int(s["start_s"] * 16000) : int(s["end_s"] * 16000)], 16000, "FLAC")
+            ids.append(f"ami_{meeting}_{s['agent']}_{s['start_s']:.2f}")
+            audio.append(buf.getvalue())
+            text.append(s["text"])
+        dest.unlink()  # local disk: one headset at a time
+    (WORK / "ami").mkdir(parents=True, exist_ok=True)
+    table = pa.table({"id": ids, "audio": audio, "text": text})
+    pq.write_table(table, WORK / "ami" / "train.parquet")
+    log(f"AMI training clips: {len(ids)} from {len(by_headset)} headsets")
+    return len(ids)
+
+
+def train_files():
+    files = [str(WORK / "ds" / "train.parquet")]
+    if "ami_train_manifest" in RUN["data"]:
+        files.append(str(WORK / "ami" / "train.parquet"))
+    return files
 
 
 # ---------------------------------------------------------------- stage 3: training
@@ -122,7 +188,7 @@ def stage_train():
         "train",
         {
             "src": str(WORK / "model_src"),
-            "data": str(WORK / "ds" / "train.parquet"),
+            "data": train_files(),
             "ckpt_dir": str(ckpt),
             "hp": RUN,
             "report": str(OUT / "train_report.json"),
@@ -338,12 +404,39 @@ def stage_publish(epoch):
         repo_id=PUB["repo"],
         repo_type="model",
         folder_path=str(stage),
-        commit_message=f"T1-r1 run {BUILD['run_id']}: epoch {epoch} (ADR 0029)",
+        commit_message=f"T1-{RUN_NAME} run {BUILD['run_id']}: epoch {epoch}",
     )
-    rec = {"repo": PUB["repo"], "commit": info.oid, "epoch": epoch, "files": files}
+    tags = tag_commits(api, info.oid)
+    rec = {
+        "repo": PUB["repo"],
+        "commit": info.oid,
+        "epoch": epoch,
+        "run": RUN_NAME,
+        "files": files,
+        "tags": tags,
+    }
     write_json("publish.json", rec)
     log(f"published to {PUB['repo']} at commit {info.oid}")
     return rec
+
+
+def tag_commits(api, commit):
+    """This run's tag on its commit, and earlier runs' tags on their recorded commits if missing
+    (ADR 0030 §6). A tag that points elsewhere stops the run; tags are never moved."""
+    want = {PUB["tags"][RUN_NAME]: commit}
+    for run, sha in (PUB.get("published") or {}).items():
+        if run != RUN_NAME:
+            want.setdefault(PUB["tags"][run], sha)
+    refs = api.list_repo_refs(PUB["repo"], repo_type="model")
+    have = {t.name: t.target_commit for t in refs.tags}
+    for tag, sha in sorted(want.items()):
+        if tag in have:
+            if have[tag] != sha:
+                raise RuntimeError(f"tag {tag} points at {have[tag]}, not {sha}; not moved")
+            continue
+        api.create_tag(PUB["repo"], tag=tag, revision=sha, repo_type="model")
+        log(f"tagged {sha[:12]} as {tag}")
+    return want
 
 
 # ---------------------------------------------------------------- stage 7: load check
@@ -374,11 +467,18 @@ def stage_load_check(epoch):
 def stage_per_window(t1_model):
     """One chunk plan per episode, both conditions on it (perwindow.py, ADR 0028 §12 as amended
     2026-11-29)."""
-    models = {
-        "base_initial_prompt_per_window": (load(WORK / "model"), "base_initial_prompt"),
-        "t1_per_window": (t1_model, "t1"),
-    }
-    if list(models) != E3["per_window"]["conditions"]:
+    plan = CONFIG.get("pf_chunks")
+    if plan:  # a fixed plan (ADR 0030 §5): only the T1 row, on exactly that plan
+        if read_json("items/pf_chunks.json") not in (None, plan):
+            raise ValueError("items/pf_chunks.json differs from the embedded plan")
+        write_json("items/pf_chunks.json", plan)
+        models = {"t1_per_window": (t1_model, "t1")}
+    else:
+        models = {
+            "base_initial_prompt_per_window": (load(WORK / "model"), "base_initial_prompt"),
+            "t1_per_window": (t1_model, "t1"),
+        }
+    if not set(models) <= set(E3["per_window"]["conditions"]):
         raise ValueError("conditions differ from configs/evaluation.yaml e3.per_window")
     perwindow.run(e3, chunks, models, CONFIG["app_vad"], E3["per_window"])
 
@@ -401,7 +501,7 @@ def main():
         "python": sys.version,
         "platform": platform.platform(),
         "resumed_stages": list(p["done"]),
-        "run": "t1_r1",
+        "run": f"t1_{RUN_NAME}",
     }
     log(f"results folder: {OUT}; work folder: {WORKD}; already done: {p['done'] or 'nothing'}")
     try:
@@ -416,7 +516,7 @@ def main():
             return info
         mark(p, "model")
         if not (WORK / "ds" / "validation.parquet").exists():
-            info["steps"]["train_data"] = stage_train_data()
+            info["steps"]["train_data"] = stage_train_data(with_ami="train" not in p["done"])
         mark(p, "train_data")
         if "train" not in p["done"]:
             stage_train()
@@ -458,6 +558,9 @@ def main():
         stage_per_window(t1_model)
         mark(p, "per_window")
         info["status"] = "ok"
+    except ManifestChangedError as e:  # ADR 0030 §1: never train on another manifest
+        info["status"] = "manifest_changed"
+        info["error"] = str(e)
     except Exception:
         info["error"] = traceback.format_exc()
     finally:
@@ -474,9 +577,14 @@ if __name__ == "__main__":
     }
     pub = read_json("publish.json")
     if pub:  # PR-5's download_models.py pins these (ADR 0029 §9)
-        info["published"] = {"repo": pub["repo"], "commit": pub["commit"], "files": pub["files"]}
+        info["published"] = {
+            "repo": pub["repo"],
+            "commit": pub["commit"],
+            "files": pub["files"],
+            "tags": pub.get("tags"),
+        }
     (OUT / "run_info.json").write_text(
         json.dumps(info, indent=2, sort_keys=True) + "\n", encoding="utf-8"
     )
-    print("T1-R1 DONE: status=" + info["status"])
+    print(f"T1-{RUN_NAME.upper()} DONE: status=" + info["status"])
     sys.exit(0 if info["status"] == "ok" else 1)

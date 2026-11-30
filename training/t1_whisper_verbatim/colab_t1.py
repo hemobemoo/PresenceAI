@@ -1,18 +1,23 @@
-"""T1-r1 (PR-4): build the Colab notebook, ingest its zip, compare with base (ADR 0029).
+"""Named T1 runs (r1: ADR 0029, PR-4; r2: ADR 0030, PR-5): build the Colab notebook, ingest its
+zip, compare with base, and pick the model that ships.
 
-    uv run python training/t1_whisper_verbatim/colab_t1.py build   --run-id <id>
-    uv run python training/t1_whisper_verbatim/colab_t1.py ingest  --run-id <id> [--zip <path>]
-    uv run python training/t1_whisper_verbatim/colab_t1.py compare --run-id <id>
+    uv run python training/t1_whisper_verbatim/colab_t1.py build   --run r2 --run-id <id>
+    uv run python training/t1_whisper_verbatim/colab_t1.py ingest  --run r2 --run-id <id>
+    uv run python training/t1_whisper_verbatim/colab_t1.py compare --run r2 --run-id <id>
+    uv run python training/t1_whisper_verbatim/colab_t1.py final   --run-id <r2 id>
 
 build writes data/t1/colab/t1_run.py (config, build info and modules injected: the built E3
-script itself, so T1 is scored by the same code as base, plus t1train, t1merge, chunks,
-t1pick) and
-data/t1/colab/T1R1_<id>.ipynb. Needs a **T4 GPU** and the Colab Secret `HF_TOKEN` (write token
-for the private T1 repo only). Results go to MyDrive/presenceai_p4/t1r1_<id>/; checkpoints and
-converted candidates to its work/ folder, never into the zip.
+script itself, so T1 is scored by the same code as base, plus t1train, t1merge, chunks, t1pick,
+perwindow, prepare_data) and data/t1/colab/T1<RUN>_<id>.ipynb. Needs a **T4 GPU** and the Colab
+Secret `HF_TOKEN` (write token for the private T1 repo only). Results go to
+MyDrive/presenceai_p4/t1<run>_<id>/; checkpoints and converted candidates to its work/ folder,
+never into the zip.
 
 ingest: hypotheses and item lists (corpus text, research-only annotation times) go to the
-git-ignored data/t1/<id>/; everything else to experiments/results/t1/r1_<id>/.
+git-ignored data/t1/<id>/; everything else to experiments/results/t1/<run>_<id>/.
+
+final (ADR 0030 §3-4): each run's own dev pick, the same pick rule across runs, then the ship gate
+(ADR 0026 §4); writes experiments/results/t1/final.json.
 
 compare runs no model: it applies ADR 0026 §4 to the T1 metrics and run b5's (ADR 0028 §11),
 recomputes base's per-unit counts from b5's local hypotheses (they must give b5's totals) and
@@ -59,8 +64,13 @@ MODULES = {
     "t1pick.py": HERE / "t1pick.py",
     "t1merge.py": HERE / "t1merge.py",
     "perwindow.py": HERE / "colab" / "perwindow.py",
+    "prepare_data.py": HERE / "prepare_data.py",
 }
 TIMEOUT_S = 11 * 3600
+RUNS = ("r1", "r2")
+R1_RUN = "20261128-r1"  # T1-r1's Colab run (ADR 0029 §13)
+# T1-r2's per-window row uses run pw1's own chunk plan (ADR 0030 §5), embedded in the build.
+PW1_PLAN = DATA / "pw_20261129-pw1" / "items" / "pf_chunks.json"
 # Per-window conditions only, on the published T1-r1 (ADR 0028 §12 as amended 2026-11-29,
 # ADR 0029 §14): no training, no pick, no upload; the E3 numbers of run r1 stay as they are.
 PW_TEMPLATE = HERE / "colab" / "pw_run.py"
@@ -100,51 +110,68 @@ def script(
     )
 
 
-def build(run_id: str, out: Path = BUILD_DIR, platform: str = "colab") -> Path:
-    """The same script for both platforms (same SHA-256); only the notebook around it differs."""
+def run_config(run: str) -> dict[str, Any]:
     cfg = load_config()
+    if run not in RUNS or run not in cfg["run"]["training"]["t1"]:
+        raise ValueError(f"unknown run {run!r}")
+    cfg["run"]["run_name"] = run
+    if run != "r1":  # ADR 0030 §5: the T1 row on run pw1's chunk plan, exactly
+        cfg["run"]["pf_chunks"] = json.loads(PW1_PLAN.read_text(encoding="utf-8"))
+    return cfg
+
+
+def build(run_id: str, out: Path = BUILD_DIR, platform: str = "colab", run: str = "r1") -> Path:
+    """The same script for both platforms (same SHA-256); only the notebook around it differs."""
+    cfg = run_config(run)
     body = script(cfg, {"run_id": run_id, **ci.repo_commit()})
     tr = cfg["run"]["training"]["t1"]
     repo = tr["publish"]["repo"]
     setup = SETUP.replace("__TRAINING_PACKAGES__", " ".join(tr["training_env"]["packages"]))
+    stem, adr = f"t1{run}", {"r1": "ADR 0029", "r2": "ADR 0030"}[run]
     if platform == "kaggle":
         return ci.write_build(
-            out, "t1_run.py", body, f"T1R1K_{run_id}.ipynb", kaggle(run_id, repo, body, setup)
+            out,
+            "t1_run.py",
+            body,
+            f"T1{run.upper()}K_{run_id}.ipynb",
+            kaggle(run_id, repo, body, setup, run),
         )
     if platform != "colab":
         raise ValueError(f"unknown platform {platform!r}")
+    data = "DisfluencySpeech" if run == "r1" else "DisfluencySpeech + the pinned AMI manifest"
     nb = ci.notebook(
-        title=f"PresenceAI T1-r1 run `{run_id}` (ADR 0029)",
+        title=f"PresenceAI T1-{run} run `{run_id}` ({adr})",
         steps=(
             "1. Runtime > Change runtime type > **T4 GPU**.\n"
             f"2. Secrets (key icon): `HF_TOKEN` = your fine-grained **write** token for `{repo}` "
             "only, with *Notebook access* on.\n"
             "3. Runtime > Run all; allow Google Drive when asked.\n"
-            f"4. Results go to `MyDrive/presenceai_p4/t1r1_{run_id}/t1r1/` as each stage "
+            f"4. Results go to `MyDrive/presenceai_p4/{stem}_{run_id}/{stem}/` as each stage "
             "finishes; checkpoints and converted models to `.../work/` (not in the zip). **If "
             "Colab disconnects, reconnect and Run all again**: finished stages, epochs and items "
             "are skipped.\n"
-            f"5. Save `t1r1_{run_id}.zip` into `data/colab_results/` when the browser asks, or "
+            f"5. Save `{stem}_{run_id}.zip` into `data/colab_results/` when the browser asks, or "
             "take it from the Drive folder.\n"
             "6. Only after the zip is on the laptop: set `DELETE_RUNTIME = True` in the last cell "
             "and run it by hand.\n\n"
-            "Order: builder check, model check, training (3 epochs), pick on DisfluencySpeech "
+            f"Order: builder check, model check, {data}, training (3 epochs), pick on "
+            "DisfluencySpeech "
             "val + AMI dev, upload to your private repo, CPU load check, then the E3 test sets "
             "and the per-window PodcastFillers conditions (report-only)."
         ),
         script_name="t1_run.py",
         body=body,
-        out_dir="t1r1",
-        zip_stem=f"t1r1_{run_id}",
+        out_dir=stem,
+        zip_stem=f"{stem}_{run_id}",
         timeout_s=TIMEOUT_S,
         gpu="T4",
-        drive_folder=f"presenceai_p4/t1r1_{run_id}",
+        drive_folder=f"presenceai_p4/{stem}_{run_id}",
         out_env="P4_OUT",
         secrets=("HF_TOKEN",),
         setup=setup,
         cache_folder="presenceai_data",
     )
-    return ci.write_build(out, "t1_run.py", body, f"T1R1_{run_id}.ipynb", nb)
+    return ci.write_build(out, "t1_run.py", body, f"T1{run.upper()}_{run_id}.ipynb", nb)
 
 
 def pw_config() -> dict[str, Any]:
@@ -202,11 +229,11 @@ def build_pw(run_id: str, out: Path = BUILD_DIR) -> Path:
     return ci.write_build(out, "pw_run.py", body, f"T1R1PW_{run_id}.ipynb", nb)
 
 
-def kaggle(run_id: str, repo: str, body: str, setup: str) -> dict[str, Any]:
+def kaggle(run_id: str, repo: str, body: str, setup: str, run: str = "r1") -> dict[str, Any]:
     """Kaggle Notebooks, the fallback (ADR 0026 §1), used for T1-r1 (owner 2026-11-28, ADR 0029
     §11): a committed run, everything kept in /kaggle/working (the notebook's output)."""
     return ci.kaggle_notebook(
-        title=f"PresenceAI T1-r1 run `{run_id}` on Kaggle (ADR 0029 §11)",
+        title=f"PresenceAI T1-{run} run `{run_id}` on Kaggle (ADR 0029 §11)",
         steps=(
             "1. Kaggle > Create > Notebook > File > **Import Notebook**: this file.\n"
             "2. Settings (right panel): Accelerator **GPU T4 x2** (one is used); **Internet on**.\n"
@@ -214,7 +241,7 @@ def kaggle(run_id: str, repo: str, body: str, setup: str) -> dict[str, Any]:
             "only; tick it for this notebook.\n"
             "4. **Save Version > Save & Run All (Commit)**. It runs in the background (Kaggle's "
             "limit is 12 h; the script stops itself at 11 h); you can close the browser.\n"
-            f"5. When it is done: open the version > **Output** > download `t1r1_{run_id}.zip` "
+            f"5. When it is done: open the version > **Output** > download `t1{run}_{run_id}.zip` "
             "into `data/colab_results/`.\n"
             "6. **If it stopped before the end:** Add input > Your Work > this notebook (its "
             "output), then Save & Run All again. The dataset cache and the finished stages, "
@@ -225,19 +252,19 @@ def kaggle(run_id: str, repo: str, body: str, setup: str) -> dict[str, Any]:
         ),
         script_name="t1_run.py",
         body=body,
-        out_dir="t1r1",
-        zip_stem=f"t1r1_{run_id}",
+        out_dir=f"t1{run}",
+        zip_stem=f"t1{run}_{run_id}",
         timeout_s=TIMEOUT_S,
         secrets=("HF_TOKEN",),
         setup=setup,
     )
 
 
-def ingest(run_id: str, zip_path: Path | None = None) -> dict[str, Any]:
-    res, data = RESULTS / f"r1_{run_id}", DATA / run_id
+def ingest(run_id: str, zip_path: Path | None = None, run: str = "r1") -> dict[str, Any]:
+    res, data = RESULTS / f"{run}_{run_id}", DATA / run_id
     return ci.ingest(
-        zip_path or ci.INBOX / f"t1r1_{run_id}.zip",
-        "t1r1",
+        zip_path or ci.INBOX / f"t1{run}_{run_id}.zip",
+        f"t1{run}",
         [("hyps/*", data), ("items/*", data), ("*", res)],
         scratch=DATA / f"_ingest_{run_id}",
         info_dest=res,
@@ -281,8 +308,8 @@ def _counts(table: dict[str, list[int]]) -> dict[str, sc.Counts]:
     return {k: sc.Counts(*v) for k, v in table.items()}
 
 
-def compare(run_id: str) -> dict[str, Any]:
-    res, data = RESULTS / f"r1_{run_id}", DATA / run_id
+def compare(run_id: str, run: str = "r1") -> dict[str, Any]:
+    res, data = RESULTS / f"{run}_{run_id}", DATA / run_id
     ev = yaml.safe_load((REPO / "configs" / "evaluation.yaml").read_text(encoding="utf-8"))
     b = ev["e3"]["bootstrap"]
     t1m = json.loads((res / "e3_metrics.json").read_text("utf-8"))["t1"]
@@ -308,16 +335,30 @@ def compare(run_id: str) -> dict[str, Any]:
                     sc.paired_bootstrap(tu, bu[s], sc.precision_of, b["resamples"], b["seed"])
                 ),
             }
+    if run != "r1":  # ADR 0030 §5: against T1-r1 too, reported
+        r1u = json.loads((RESULTS / f"r1_{R1_RUN}" / "units" / "t1.json").read_text("utf-8"))
+        for s in t1pick.DECIDING:
+            tu, ru = _counts(t1u[s]), _counts(r1u[s])
+            paired[f"t1_minus_t1_r1_{s}"] = {
+                "f1_ci95": list(sc.paired_bootstrap(tu, ru, sc.f1_of, b["resamples"], b["seed"])),
+                "precision_ci95": list(
+                    sc.paired_bootstrap(tu, ru, sc.precision_of, b["resamples"], b["seed"])
+                ),
+            }
     rule = t1pick.pass_rule(t1m, b5m["base"], b5m["base_initial_prompt"])
     pw_path = res / "per_window_metrics.json"
     out = {
-        "run": f"t1_r1_{run_id}",
+        "run": f"t1_{run}_{run_id}",
         "base_run": f"e3_base_{B5}",
         "pass_rule": rule,
         "paired_bootstrap_95": paired,
-        "per_window_report_only": json.loads(pw_path.read_text("utf-8"))
-        if pw_path.exists()
-        else None,
+        "per_window_report_only": (
+            compare_per_window(run_id, run)
+            if run != "r1" and pw_path.exists()
+            else json.loads(pw_path.read_text("utf-8"))
+            if pw_path.exists()
+            else None
+        ),
         "note": "ADR 0026 §4 on point estimates; paired intervals beside them (ADR 0029 §10)",
     }
     (res / "pass_rule.json").write_text(json.dumps(out, indent=2, sort_keys=True) + "\n", "utf-8")
@@ -391,17 +432,102 @@ def compare_pw(run_id: str) -> dict[str, Any]:
     return out
 
 
+PW1 = "20261129-pw1"  # the per-window run whose plan and rows T1-r2 stands beside
+
+
+def compare_per_window(run_id: str, run: str) -> dict[str, Any]:
+    """ADR 0030 §5: this run's T1 row on run pw1's plan, beside pw1's rows; paired by episode."""
+    res, data = RESULTS / f"{run}_{run_id}", DATA / run_id
+    pw1_res, pw1_data = RESULTS / f"r1pw_{PW1}", DATA / f"pw_{PW1}"
+    ev = yaml.safe_load((REPO / "configs" / "evaluation.yaml").read_text(encoding="utf-8"))
+    b = ev["e3"]["bootstrap"]
+    plan = json.loads((data / "items" / "pf_chunks.json").read_text("utf-8"))
+    if plan != json.loads((pw1_data / "items" / "pf_chunks.json").read_text("utf-8")):
+        raise ValueError("this run's chunk plan differs from run pw1's: not like for like")
+    pw = json.loads((res / "per_window_metrics.json").read_text("utf-8"))
+    pw1 = json.loads((pw1_res / "per_window_metrics.json").read_text("utf-8"))
+    mine = _units(res / "units" / "t1_per_window.json")
+
+    def paired(other: dict[str, sc.Counts]) -> dict[str, Any]:
+        return {
+            "f1_ci95": list(sc.paired_bootstrap(mine, other, sc.f1_of, b["resamples"], b["seed"])),
+            "precision_ci95": list(
+                sc.paired_bootstrap(mine, other, sc.precision_of, b["resamples"], b["seed"])
+            ),
+        }
+
+    keys = ("f1", "precision", "recall", "f1_ci95")
+    return {
+        "report_only": True,
+        "plan": f"run {PW1}, identical",
+        "podcastfillers_test": {
+            "base_initial_prompt_per_window": {
+                k: pw1["base_initial_prompt_per_window"]["podcastfillers_test"][k] for k in keys
+            },
+            "t1_r1_per_window": {k: pw1["t1_per_window"]["podcastfillers_test"][k] for k in keys},
+            f"t1_{run}_per_window": {
+                k: pw["t1_per_window"]["podcastfillers_test"][k] for k in keys
+            },
+        },
+        "paired_bootstrap_95": {
+            f"t1_{run}_minus_base_initial_prompt_per_window": paired(
+                _units(pw1_res / "units" / "base_initial_prompt_per_window.json")
+            ),
+            f"t1_{run}_minus_t1_r1_per_window": paired(
+                _units(pw1_res / "units" / "t1_per_window.json")
+            ),
+        },
+    }
+
+
+def final(run_id: str) -> dict[str, Any]:
+    """ADR 0030 §3-4 on the laptop: pick across runs on dev (each run's own pick), then the ship
+    gate (ADR 0026 §4). Writes experiments/results/t1/final.json. Runs no model."""
+    tr = yaml.safe_load(TRAINING.read_text(encoding="utf-8"))["t1"]
+    runs = {"r1": RESULTS / f"r1_{R1_RUN}", "r2": RESULTS / f"r2_{run_id}"}
+    dev = {"r1": DATA / R1_RUN, "r2": DATA / run_id}
+    a, z = (dev[r] / "items" / "ami_dev.json" for r in ("r1", "r2"))
+    if a.read_bytes() != z.read_bytes():
+        raise ValueError("AMI dev items differ between r1 and r2: not the same dev set")
+    cands, passed, records = [], {}, {}
+    for run, res in runs.items():
+        pk = json.loads((res / "pick.json").read_text("utf-8"))
+        c = next(x for x in pk["candidates"] if x["epoch"] == pk["picked_epoch"])
+        cands.append({"run": run, "epoch": c["epoch"], "f1": c["f1"], "wer": c["wer"]})
+        rule = json.loads((res / "pass_rule.json").read_text("utf-8"))["pass_rule"]
+        passed[run] = bool(rule["passed"])
+        pub = json.loads((res / "run_info.json").read_text("utf-8"))["published"]
+        records[run] = {"repo": pub["repo"], "commit": pub["commit"], "files": pub["files"]}
+    picked = t1pick.pick_across_runs(cands, tr["pick"]["tie_within"])
+    ships = t1pick.ship_gate(picked["picked_run"], list(runs), passed)
+    out = {
+        "rule": {"pool": tr["final"]["pool"], "pick": tr["pick"], "ship_gate": "ADR 0030 §4"},
+        "candidates": cands,
+        "dev_pick": picked,
+        "passed_adr_0026_s4": passed,
+        "ships": ships or "base_whisper_small",
+        "shipped_model": records[ships] if ships else None,
+        "note": "picked on dev only; shipped only if it passes ADR 0026 §4 (ship gate)",
+    }
+    (RESULTS / "final.json").write_text(json.dumps(out, indent=2, sort_keys=True) + "\n", "utf-8")
+    return out
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     ap.add_argument(
-        "action", choices=["build", "ingest", "compare", "build-pw", "ingest-pw", "compare-pw"]
+        "action",
+        choices=["build", "ingest", "compare", "final", "build-pw", "ingest-pw", "compare-pw"],
     )
     ap.add_argument("--run-id", required=True)
-    ap.add_argument("--zip", type=Path, help="default: data/colab_results/t1r1_<id>.zip")
+    ap.add_argument("--run", choices=RUNS, default="r1", help="build, ingest, compare")
+    ap.add_argument("--zip", type=Path, help="default: data/colab_results/t1<run>_<id>.zip")
     ap.add_argument("--platform", choices=["colab", "kaggle"], default="colab", help="build only")
     args = ap.parse_args(argv)
     if args.action == "build":
-        print(f"built {build(args.run_id, platform=args.platform)}")
+        print(f"built {build(args.run_id, platform=args.platform, run=args.run)}")
+    elif args.action == "final":
+        print(json.dumps(final(args.run_id), indent=2))
     elif args.action == "build-pw":
         print(f"built {build_pw(args.run_id)}")
     elif args.action == "ingest-pw":
@@ -409,9 +535,9 @@ def main(argv: list[str] | None = None) -> int:
     elif args.action == "compare-pw":
         print(json.dumps(compare_pw(args.run_id), indent=2))
     elif args.action == "ingest":
-        print(json.dumps(ingest(args.run_id, args.zip), indent=2))
+        print(json.dumps(ingest(args.run_id, args.zip, args.run), indent=2))
     else:
-        print(json.dumps(compare(args.run_id), indent=2))
+        print(json.dumps(compare(args.run_id, args.run), indent=2))
     return 0
 
 

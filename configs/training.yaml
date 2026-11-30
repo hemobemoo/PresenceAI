@@ -26,6 +26,29 @@ t1:
     epochs: 3
     max_label_tokens: 448            # Whisper's decoder limit; longer rows are dropped and counted
     checkpoint_every: epoch          # one candidate per epoch, kept on Drive (not in the zip)
+  r2:                                # ADR 0030 (proposed): T1-r2 = r1's values, + AMI training meetings
+    base_model: whisper_small
+    data: [disfluencyspeech_train, ami_train_manifest]  # manifest pinned: t1.ami.manifest_sha256 (evaluation.yaml)
+    seed: 20261128
+    lora:                            # unchanged from r1 (owner Q1, 2026-11-30): only the data changes
+      r: 64
+      alpha: 64
+      dropout: 0.0
+      target_modules: [q_proj, v_proj]
+      bias: none
+    optimiser:
+      learning_rate: 1.0e-4
+      lr_scheduler: linear
+      warmup_steps: 50
+      weight_decay: 0.001
+      optim: adamw_8bit
+    batch:
+      per_device: 8
+      gradient_accumulation: 2
+    precision: fp16
+    epochs: 3
+    max_label_tokens: 448
+    checkpoint_every: epoch
   pick:                              # owner Q2 (ADR 0029): dev only, never test
     sets: [disfluencyspeech_validation, ami_dev]
     score: mean_filler_f1            # mean of the two sets' lexicon filler F1
@@ -36,5 +59,12 @@ t1:
     repo: Heemo-Beemo/presenceai-whisper-small-verbatim
     token_env: HF_TOKEN              # fine-grained write token for this repo only, in Colab Secrets
     folders: {ct2: ct2-int8, lora: lora}
+    tags: {r1: t1-r1, r2: t1-r2}     # owner Q2 (ADR 0030 §6): same paths, one commit per run, tagged
+    published: {r1: 838c0cd1bcbf9b0bb8954c3671c845965ffefcc4}  # ADR 0029 §13
+  final:                             # ADR 0030 §3-4 (owner, 2026-11-30; fixed before any r2 number)
+    pool: run_picks                  # only each run's own dev pick (r1 epoch 3, r2's pick)
+    rule: pick                       # the t1.pick rule; a full tie goes to the earlier run
+    ship_gate: adr_0026_s4           # the dev pick ships only if it passes; else the other run's pick
+                                     # if it passes; else the app stays on base whisper-small
   training_env:                      # Colab main environment, training subprocess only
     packages: [unsloth==2026.11.12, unsloth_zoo==2026.11.12]

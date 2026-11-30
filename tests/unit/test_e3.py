@@ -293,7 +293,7 @@ def test_e3_build_uses_the_apps_model_versions_and_settings(tmp_path):
     assert cfg["model"]["files"] == small["files"]  # converted model must equal the app's
     assert cfg["model"]["source"]["revision"] == small["source"]["revision"]
     assert cfg["e3"]["decoding"] == E3["decoding"] and cfg["e3"]["initial_prompt"]
-    assert len(cfg["public_data"]["ami_headset"]["sha256"]) == 140 + 112  # training + test pins
+    assert len(cfg["public_data"]["ami_headset"]["sha256"]) == 140 + 112 + 47  # train, test, dev
     mods = json.loads(body.split('MODULES = json.loads(r"""', 1)[1].split('""")', 1)[0])
     assert {"e3score.py", "splitzip.py", "ami_words.py", "t1text.py", "normalize.py"} <= set(mods)
     # stage order: the builder check first, then the model, then data, ASR and scoring

@@ -81,7 +81,7 @@ def test_pins_from_data_runs_load_into_the_build_config():
     assert sha.fullmatch(pd["ami_annotations"]["sha256"])  # run d2
     assert sha.fullmatch(pd["librispeech_test_clean"]["sha256"])  # run d3
     heads = pd["ami_headset"]["sha256"]  # training (d3) + E3 test headsets (b3)
-    assert len(heads) == 140 + 112 and all(sha.fullmatch(v) for v in heads.values())
+    assert len(heads) == 140 + 112 + 47 and all(sha.fullmatch(v) for v in heads.values())
     assert all(k.endswith(".wav") and ".Headset-" in k for k in heads)
     assert "sha256_file" not in pd["ami_headset"] and "sha256_files" not in pd["ami_headset"]
     assert sha.fullmatch(cfg["t1"]["ami"]["manifest_sha256"])  # run d3; T1-r2 checks it
@@ -581,3 +581,28 @@ def test_cache_put_refuses_a_file_that_does_not_match_its_pin(tmp_path):
     src.write_bytes(b"abc")
     assert not fetch.cache_put(tmp_path / "cache", "a.wav", "0" * 64, src, "test")
     assert not (tmp_path / "cache" / "a.wav").exists()
+
+
+def test_a_full_cache_skips_the_file_and_the_run_goes_on(tmp_path, monkeypatch):
+    import hashlib
+    import shutil as sh
+    from collections import namedtuple
+
+    real_copy = sh.copyfile  # fetch.shutil is this module: keep the real one before patching
+    src = tmp_path / "a.wav"
+    src.write_bytes(b"abc")
+    pin = hashlib.sha256(b"abc").hexdigest()
+    usage = namedtuple("usage", "total used free")
+    monkeypatch.setattr(fetch.shutil, "disk_usage", lambda p: usage(10, 10, 0))
+    assert fetch.cache_put(tmp_path / "cache", "a.wav", pin, src, "test") is False
+    assert not (tmp_path / "cache" / "a.wav").exists()
+    monkeypatch.setattr(fetch.shutil, "disk_usage", lambda p: usage(0, 0, 1 << 40))
+
+    def full(a, b):
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(fetch.shutil, "copyfile", full)
+    assert fetch.cache_put(tmp_path / "cache", "a.wav", pin, src, "test") is False
+    assert not list((tmp_path / "cache").glob("*.part"))
+    monkeypatch.setattr(fetch.shutil, "copyfile", real_copy)
+    assert fetch.cache_put(tmp_path / "cache", "a.wav", pin, src, "test") is True

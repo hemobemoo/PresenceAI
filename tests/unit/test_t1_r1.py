@@ -290,6 +290,7 @@ def test_build_embeds_the_e3_script_and_orders_the_stages(tmp_path):
         "chunks.py",
         "t1pick.py",
         "perwindow.py",
+        "prepare_data.py",
     }
     e3body = base64.b64decode(mods["e3_run.py"]).decode("utf-8")
     ast.parse(e3body)
@@ -619,3 +620,125 @@ def test_perwindow_stops_before_decoding_a_sub_frame_chunk(monkeypatch):
     with pytest.raises(ValueError, match=r"under 0.1 s"):
         pw.run(e3, chunks, {"t1_per_window": ("t", "t1")}, {}, EV["e3"]["per_window"])
     assert e3.decoded == []
+
+
+# --- T1-r2, pick across runs, ship gate (ADR 0030) -------------------------------------------
+
+
+def test_r2_is_r1_with_ami_added_and_nothing_else():
+    r1, r2 = TR["r1"], TR["r2"]
+    assert r2["data"] == ["disfluencyspeech_train", "ami_train_manifest"]
+    assert {k: v for k, v in r2.items() if k != "data"} == {
+        k: v for k, v in r1.items() if k != "data"
+    }  # owner Q1: only the data changes
+    assert TR["final"]["pool"] == "run_picks" and TR["final"]["ship_gate"] == "adr_0026_s4"
+    assert TR["publish"]["tags"] == {"r1": "t1-r1", "r2": "t1-r2"}
+    assert TR["publish"]["published"]["r1"].startswith("838c0cd")
+
+
+def test_adr_0030_is_proposed_and_fixes_the_ship_gate():
+    text = (REPO / "docs" / "adr" / "0030-t1-r2-and-ship-gate.md").read_text(encoding="utf-8")
+    assert "Status: **proposed**" in text
+    assert "**The dev pick (§3) ships only if it passes ADR 0026 §4.**" in text
+    assert "**the app stays on base whisper-small**" in text
+    assert "**ship gate**" in text and "future work" in text  # r3 turbo (owner Q3)
+    assert "only each run's own pick" in text  # owner Q5
+
+
+def _dev(run, f_ds, f_ami, w_ds, w_ami):
+    return {
+        "run": run,
+        "f1": {"disfluencyspeech_validation": f_ds, "ami_dev": f_ami},
+        "wer": {"disfluencyspeech_validation": w_ds, "ami_dev": w_ami},
+    }
+
+
+def test_pick_across_runs_uses_the_same_rule_and_a_full_tie_goes_to_the_earlier_run():
+    best = t1pick.pick_across_runs([_dev("r1", 0.98, 0.87, 3, 15), _dev("r2", 0.98, 0.90, 3, 15)],
+                                   0.005)  # fmt: skip
+    assert best["picked_run"] == "r2"
+    tie = [_dev("r1", 0.98, 0.870, 3, 15), _dev("r2", 0.98, 0.874, 2, 10)]  # within 0.005
+    assert t1pick.pick_across_runs(tie, 0.005)["picked_run"] == "r2"  # lower mean WER
+    same = [_dev("r1", 0.9, 0.9, 5, 5), _dev("r2", 0.9, 0.9, 5, 5)]
+    assert t1pick.pick_across_runs(same, 0.005)["picked_run"] == "r1"
+
+
+def test_ship_gate_ships_only_a_model_that_passes():
+    runs = ["r1", "r2"]
+    assert t1pick.ship_gate("r2", runs, {"r1": True, "r2": True}) == "r2"
+    assert t1pick.ship_gate("r2", runs, {"r1": True, "r2": False}) == "r1"  # the other run's pick
+    assert t1pick.ship_gate("r1", runs, {"r1": False, "r2": True}) == "r2"
+    assert t1pick.ship_gate("r2", runs, {"r1": False, "r2": False}) is None  # stays on base
+
+
+def test_r2_build_trains_on_the_pinned_manifest_and_embeds_pw1s_plan(tmp_path, monkeypatch):
+    plan = {"ep1": {"chunks": [[0.0, 12.5]], "skipped": [], "regions": 1, "duration_s": 12.5}}
+    (tmp_path / "plan.json").write_text(json.dumps(plan), encoding="utf-8")
+    monkeypatch.setattr(ct1, "PW1_PLAN", tmp_path / "plan.json")
+    nb_path = ct1.build("t", tmp_path / "b", run="r2")
+    assert nb_path.name == "T1R2_t.ipynb"
+    nb = json.loads(nb_path.read_text(encoding="utf-8"))
+    src = "".join("".join(c["source"]) for c in nb["cells"] if c["cell_type"] == "code")
+    assert "MyDrive/presenceai_p4/t1r2_t/t1r2" in src and "presenceai_data" in src
+    body = (tmp_path / "b" / "t1_run.py").read_text(encoding="utf-8")
+    ast.parse(body)
+    cfg = json.loads(_between(body, 'CONFIG = json.loads(r"""'))
+    assert cfg["run_name"] == "r2" and cfg["pf_chunks"] == plan
+    for needed in (
+        "prepare_data.build(e3.ami_root(), e3.CONFIG, out)",
+        'pinned = e3.T1["ami"]["manifest_sha256"]',
+        "raise ManifestChangedError",
+        'info["status"] = "manifest_changed"',
+        'raise ValueError(f"AMI training headset {name} has no pin")',
+        "tag_commits(api, info.oid)",
+        'models = {"t1_per_window": (t1_model, "t1")}',
+    ):
+        assert needed in body, needed
+    with pytest.raises(ValueError):
+        ct1.build("t", tmp_path / "x", run="r3")  # not run (owner Q3)
+
+
+def _final_fixture(tmp_path, monkeypatch, passed, dev_same=True):
+    monkeypatch.setattr(ct1, "RESULTS", tmp_path / "res")
+    monkeypatch.setattr(ct1, "DATA", tmp_path / "data")
+    scores = {"r1": (0.983, 0.873), "r2": (0.985, 0.890)}
+    for run, rid in (("r1", ct1.R1_RUN), ("r2", "t")):
+        res = tmp_path / "res" / f"{run}_{rid}"
+        res.mkdir(parents=True)
+        f_ds, f_ami = scores[run]
+        cand = {
+            "epoch": 2,
+            **{k: v for k, v in _dev(run, f_ds, f_ami, 3, 14).items() if k != "run"},
+        }
+        (res / "pick.json").write_text(json.dumps({"picked_epoch": 2, "candidates": [cand]}))
+        (res / "pass_rule.json").write_text(json.dumps({"pass_rule": {"passed": passed[run]}}))
+        pub = {"repo": "r", "commit": run * 20, "files": {"ct2-int8/model.bin": {"sha256": "x"}}}
+        (res / "run_info.json").write_text(json.dumps({"published": pub}))
+        items = tmp_path / "data" / rid / "items"
+        items.mkdir(parents=True)
+        same = dev_same or run == "r1"
+        (items / "ami_dev.json").write_text("[1]" if same else "[2]")
+
+
+def test_final_picks_on_dev_then_applies_the_ship_gate(tmp_path, monkeypatch):
+    _final_fixture(tmp_path, monkeypatch, {"r1": True, "r2": True})
+    out = ct1.final("t")
+    assert out["dev_pick"]["picked_run"] == "r2" and out["ships"] == "r2"
+    assert out["shipped_model"]["commit"] == "r2" * 20
+    assert json.loads((tmp_path / "res" / "final.json").read_text())["ships"] == "r2"
+
+
+def test_final_falls_back_to_the_passing_run_or_to_base(tmp_path, monkeypatch):
+    _final_fixture(tmp_path, monkeypatch, {"r1": True, "r2": False})
+    assert ct1.final("t")["ships"] == "r1"
+    shutil.rmtree(tmp_path / "res")
+    shutil.rmtree(tmp_path / "data")
+    _final_fixture(tmp_path, monkeypatch, {"r1": False, "r2": False})
+    out = ct1.final("t")
+    assert out["ships"] == "base_whisper_small" and out["shipped_model"] is None
+
+
+def test_final_refuses_different_dev_items(tmp_path, monkeypatch):
+    _final_fixture(tmp_path, monkeypatch, {"r1": True, "r2": True}, dev_same=False)
+    with pytest.raises(ValueError, match="AMI dev items differ"):
+        ct1.final("t")
