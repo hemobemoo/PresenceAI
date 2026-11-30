@@ -14,6 +14,8 @@ __pycache__/
 *.py[cod]
 .venv/
 .pytest_cache/
+# /verify test logs and JUnit reports (test ids and messages only)
+/logs/
 .ruff_cache/
 .mypy_cache/
 .coverage
