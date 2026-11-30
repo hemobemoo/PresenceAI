@@ -297,8 +297,9 @@ def test_e3_build_uses_the_apps_model_versions_and_settings(tmp_path):
     mods = json.loads(body.split('MODULES = json.loads(r"""', 1)[1].split('""")', 1)[0])
     assert {"e3score.py", "splitzip.py", "ami_words.py", "t1text.py", "normalize.py"} <= set(mods)
     # stage order: the builder check first, then the model, then data, ASR and scoring
+    run = body.split("def main():", 1)[1]  # the calls, in the order main makes them
     order = [
-        body.index(s)
+        run.index(s)
         for s in (
             "stage_ds_check()",
             "stage_model()",
@@ -565,6 +566,9 @@ def test_per_window_conditions_are_fixed_report_only_and_use_the_apps_vad():
     assert pw["sets"] == ["podcastfillers_test"]
     assert pw["conditions"] == ["base_initial_prompt_per_window", "t1_per_window"]
     assert pw["vad"] == "default.yaml speech.vad" and "vad" in DEFAULT["speech"]
-    assert pw["max_chunk_s"] == 30.0 and pw["cut"] == "pause_midpoint"
+    # amended 2026-11-29 (owner), before any per-window number: no sliver chunks
+    assert pw["max_chunk_s"] == 30.0 and pw["cut"] == "pause_midpoint_overflow"
+    assert pw["long_region"] == "equal_parts" and pw["min_unclaimed_pause_s"] == 1.0
+    assert pw["same_plan_for_all_conditions"] is True
     assert pw["decoding"] == "e3.decoding"
     assert not any("per_window" in str(v) for v in EV["t1"].values())

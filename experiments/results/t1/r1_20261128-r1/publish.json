@@ -1,0 +1,35 @@
+{
+  "commit": "838c0cd1bcbf9b0bb8954c3671c845965ffefcc4",
+  "epoch": 3,
+  "files": {
+    "ct2-int8/config.json": {
+      "bytes": 2370,
+      "sha256": "b55496ac7940a7ae47d2c01eab40edfd8701feec1229d9cce3b40014383fb828"
+    },
+    "ct2-int8/model.bin": {
+      "bytes": 248203797,
+      "sha256": "29b74f988bd6f86407aaa2ac6cc2393b16965b0aa4b3fea15593e76d6ff12583"
+    },
+    "ct2-int8/preprocessor_config.json": {
+      "bytes": 184990,
+      "sha256": "9b5cd03a36fbb8a627c64d98a5b5b126ead95a77720723944487311f0110b666"
+    },
+    "ct2-int8/tokenizer.json": {
+      "bytes": 2480466,
+      "sha256": "27fc476bfe7f17299480be2273fc0608e4d5a99aba2ab5dec5374b4482d1a566"
+    },
+    "ct2-int8/vocabulary.json": {
+      "bytes": 1068103,
+      "sha256": "5ad28279db5e546349708b9a74736e2c018737ac5a600f1048f1f26c99b85b47"
+    },
+    "lora/adapter_config.json": {
+      "bytes": 1225,
+      "sha256": "b99cdb728658aaaa7df17ed25d179d65cfd7b6d8da315139fc263160ce820ecf"
+    },
+    "lora/adapter_model.safetensors": {
+      "bytes": 28331952,
+      "sha256": "29d0008008d9a12a88226353171356770601ecf7d885b2abb884366ece730545"
+    }
+  },
+  "repo": "Heemo-Beemo/presenceai-whisper-small-verbatim"
+}

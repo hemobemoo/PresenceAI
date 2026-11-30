@@ -118,6 +118,8 @@ inputs, rest of the C2 test part untouched.
    0.790–0.841, ADR 0028 §11). If it does not, that is reported as a finding and the line is not
    moved. The same Colab run adds the report-only per-window PodcastFillers stage (ADR 0028 §12):
    base + `initial_prompt` in every window and T1 in every window, in the same table as T1.
+   **Done (ADR 0029 accepted 2026-11-30):** T1-r1 passes 8 of 8; on AMI a gain over the prompt
+   is not shown; on PodcastFillers T1 beats the prompt repeated in every window (§13–14).
 5. **PR-5** T1-r2 (+ r3), pick on dev, private HF repo, `configs/models.yaml: t1_verbatim`,
    `download_models.py`, model card draft.
 6. **PR-6** T3 v0 (independent; any time after PR-1).

@@ -1,0 +1,8 @@
+{
+  "compute_type": "int8",
+  "device": "cpu",
+  "item": "validation_0000",
+  "ok": true,
+  "seconds": 8.1,
+  "words": 20
+}

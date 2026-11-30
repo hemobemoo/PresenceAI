@@ -1,0 +1,109 @@
+{
+  "base_run": "e3_base_20261128-b5",
+  "note": "ADR 0026 \u00a74 on point estimates; paired intervals beside them (ADR 0029 \u00a710)",
+  "paired_bootstrap_95": {
+    "t1_minus_base_ami_test": {
+      "f1_ci95": [
+        0.7177854869481051,
+        0.79713786977924
+      ],
+      "precision_ci95": [
+        -0.08661266246702004,
+        0.08352153541531893
+      ]
+    },
+    "t1_minus_base_initial_prompt_ami_test": {
+      "f1_ci95": [
+        -0.016141309098336998,
+        0.06049900170713429
+      ],
+      "precision_ci95": [
+        -0.14405730371444847,
+        0.006295502003499043
+      ]
+    },
+    "t1_minus_base_initial_prompt_podcastfillers_test": {
+      "f1_ci95": [
+        0.7560318351255739,
+        0.841968466743364
+      ],
+      "precision_ci95": [
+        -0.09077011302137672,
+        0.17431691874610034
+      ]
+    },
+    "t1_minus_base_podcastfillers_test": {
+      "f1_ci95": [
+        0.7617049961833483,
+        0.8461918464349544
+      ],
+      "precision_ci95": [
+        -0.07327783296280532,
+        0.22434983157830846
+      ]
+    }
+  },
+  "pass_rule": {
+    "conditions": [
+      {
+        "line": 0.12865414026655014,
+        "met": true,
+        "name": "f1_vs_base_plus_0.05_ami_test",
+        "op": ">=",
+        "value": 0.839392544868845
+      },
+      {
+        "line": 0.08146853146853147,
+        "met": true,
+        "name": "f1_vs_base_plus_0.05_podcastfillers_test",
+        "op": ">=",
+        "value": 0.8375899812641753
+      },
+      {
+        "line": 0.814692843571881,
+        "met": true,
+        "name": "f1_above_base_initial_prompt_ami_test",
+        "op": ">",
+        "value": 0.839392544868845
+      },
+      {
+        "line": 0.03756777691711851,
+        "met": true,
+        "name": "f1_above_base_initial_prompt_podcastfillers_test",
+        "op": ">",
+        "value": 0.8375899812641753
+      },
+      {
+        "line": 0.8211214953271028,
+        "met": true,
+        "name": "precision_vs_base_minus_0.02_ami_test",
+        "op": ">=",
+        "value": 0.8426888426888427
+      },
+      {
+        "line": 0.7588461538461538,
+        "met": true,
+        "name": "precision_vs_base_minus_0.02_podcastfillers_test",
+        "op": ">=",
+        "value": 0.8332352364135767
+      },
+      {
+        "line": 0.17064846416382254,
+        "met": true,
+        "name": "repetitions_kept_ami_test",
+        "op": ">=",
+        "value": 0.863481228668942
+      },
+      {
+        "line": 4.893411442483263,
+        "met": true,
+        "name": "librispeech_wer_vs_base_plus_1.0",
+        "op": "<=",
+        "value": 4.138770541692026
+      }
+    ],
+    "passed": true
+  },
+  "per_window_report_only": null,
+  "run": "t1_r1_20261128-r1"
+}

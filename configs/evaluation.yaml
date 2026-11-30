@@ -117,7 +117,7 @@ e3:                                  # ADR 0012; filler detection (FINAL_10 E3).
                                      # filler-rich text (prompt fixed in the E3 config before E3)
     - t1                             # after T1 (P4)
   report: [precision, recall, f1]    # precision shows made-up fillers (e.g. from initial_prompt)
-  # ---- ADR 0028 (proposed): the E3 protocol, fixed before the first E3 run (PR-3) ----
+  # ---- ADR 0028 (accepted 2026-11-28): the E3 protocol, fixed before the first E3 run (PR-3) ----
   model: whisper_small               # owner E6: T1's base; turbo report-only, never deciding
   model_text_files_lf_sha256:        # ADR 0028 §7: the converter's own JSON files, compared after
     # \r\n -> \n (the laptop is Windows and wrote CRLF; Colab writes LF). Taken from the laptop's
@@ -162,8 +162,12 @@ e3:                                  # ADR 0012; filler detection (FINAL_10 E3).
     conditions: [base_initial_prompt_per_window, t1_per_window]
     vad: default.yaml speech.vad     # the app's Silero settings, unchanged
     max_chunk_s: 30.0                # a chunk spans at most 30 s (first region start to last end)
-    cut: pause_midpoint              # cut in the middle of the pause; chunks cover the episode
-    long_region: cut_every_max_chunk # a region over 30 s is cut every 30 s
+    # Amended 2026-11-29 (owner; ADR 0028 §12): run r1's planner made 8 ms chunks and
+    # faster-whisper's word alignment failed on them; no per-window number existed yet.
+    cut: pause_midpoint_overflow     # each side to the pause middle; what one side cannot take goes to the other
+    long_region: equal_parts         # a region over 30 s: the fewest equal parts of at most 30 s
+    min_unclaimed_pause_s: 1.0       # a pause part no chunk can take: decoded if >= 1 s, else skipped and reported
+    same_plan_for_all_conditions: true
     decoding: e3.decoding            # the §1 settings; word times shifted by the chunk start
   bootstrap:
     resamples: 1000
@@ -171,7 +175,7 @@ e3:                                  # ADR 0012; filler detection (FINAL_10 E3).
     unit: {disfluencyspeech: clip, ami: meeting, podcastfillers: episode, librispeech: speaker}
   disfluencyspeech_text_check: first # ADR 0027 §6: step 0, pass = words_differ <= 50 of 5,000
 
-t1:                                  # ADR 0027 (proposed): T1 data preparation (ADR 0026 §3)
+t1:                                  # ADR 0027 (accepted): T1 data preparation (ADR 0026 §3)
   seed: 20261127                     # meeting order; the E11 draw uses the same date seed (ADR 0026)
   disfluencyspeech:
     repo: amaai-lab/DisfluencySpeech

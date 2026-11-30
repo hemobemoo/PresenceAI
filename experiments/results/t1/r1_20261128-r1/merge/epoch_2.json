@@ -1,0 +1,12 @@
+{
+  "changed_examples": [
+    "model.decoder.layers.0.encoder_attn.q_proj.weight",
+    "model.decoder.layers.0.encoder_attn.v_proj.weight",
+    "model.decoder.layers.0.self_attn.q_proj.weight",
+    "model.decoder.layers.0.self_attn.v_proj.weight"
+  ],
+  "changed_tensors": 72,
+  "checkpoint": "checkpoint-564",
+  "scaling": 1.0,
+  "tensors": 479
+}

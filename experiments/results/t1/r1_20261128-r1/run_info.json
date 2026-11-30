@@ -1,0 +1,188 @@
+{
+  "build": {
+    "repo_commit": "6903b8fcd2ed3f8972da9bce20ce936ae66ef3ad",
+    "repo_dirty": false,
+    "run_id": "20261128-r1"
+  },
+  "elapsed_s": 5452.5,
+  "error": "Traceback (most recent call last):\n  File \"/content/t1_run.py\", line 517, in main\n    stage_per_window(t1_model)\n    ~~~~~~~~~~~~~~~~^^^^^^^^^^\n  File \"/content/t1_run.py\", line 413, in stage_per_window\n    _, w = e3.transcribe(model, audio[int(s * 16000) : int(e * 16000)], how)\n           ~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/content/e3work/lib/e3_run.py\", line 576, in transcribe\n    (w.word.strip(), round(w.start, 3), round(w.end, 3)) for s in segs for w in (s.words or [])\n                                                                  ^^^^\n  File \"/usr/local/lib/python3.13/dist-packages/faster_whisper/transcribe.py\", line 1279, in generate_segments\n    self.add_word_timestamps(\n    ~~~~~~~~~~~~~~~~~~~~~~~~^\n        [current_segments],\n        ^^^^^^^^^^^^^^^^^^^\n    ...<5 lines>...\n        last_speech_timestamp=last_speech_timestamp,\n        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n    )\n    ^\n  File \"/usr/local/lib/python3.13/dist-packages/faster_whisper/transcribe.py\", line 1590, in add_word_timestamps\n    alignments = self.find_alignment(\n        tokenizer, text_tokens, encoder_output, num_frames\n    )\n  File \"/usr/local/lib/python3.13/dist-packages/faster_whisper/transcribe.py\", line 1744, in find_alignment\n    jump_times = time_indices[jumps] / self.tokens_per_second\n                 ~~~~~~~~~~~~^^^^^^^\nIndexError: boolean index did not match indexed array along axis 0; size of axis is 0 but size of corresponding boolean axis is 1\n",
+  "platform": "Linux-6.6.159+-x86_64-with-glibc2.39",
+  "published": {
+    "commit": "838c0cd1bcbf9b0bb8954c3671c845965ffefcc4",
+    "files": {
+      "ct2-int8/config.json": {
+        "bytes": 2370,
+        "sha256": "b55496ac7940a7ae47d2c01eab40edfd8701feec1229d9cce3b40014383fb828"
+      },
+      "ct2-int8/model.bin": {
+        "bytes": 248203797,
+        "sha256": "29b74f988bd6f86407aaa2ac6cc2393b16965b0aa4b3fea15593e76d6ff12583"
+      },
+      "ct2-int8/preprocessor_config.json": {
+        "bytes": 184990,
+        "sha256": "9b5cd03a36fbb8a627c64d98a5b5b126ead95a77720723944487311f0110b666"
+      },
+      "ct2-int8/tokenizer.json": {
+        "bytes": 2480466,
+        "sha256": "27fc476bfe7f17299480be2273fc0608e4d5a99aba2ab5dec5374b4482d1a566"
+      },
+      "ct2-int8/vocabulary.json": {
+        "bytes": 1068103,
+        "sha256": "5ad28279db5e546349708b9a74736e2c018737ac5a600f1048f1f26c99b85b47"
+      },
+      "lora/adapter_config.json": {
+        "bytes": 1225,
+        "sha256": "b99cdb728658aaaa7df17ed25d179d65cfd7b6d8da315139fc263160ce820ecf"
+      },
+      "lora/adapter_model.safetensors": {
+        "bytes": 28331952,
+        "sha256": "29d0008008d9a12a88226353171356770601ecf7d885b2abb884366ece730545"
+      }
+    },
+    "repo": "Heemo-Beemo/presenceai-whisper-small-verbatim"
+  },
+  "python": "3.13.16 (main, Oct  1 2026, 15:40:24) [GCC 13.3.0]",
+  "resumed_stages": [
+    "ds_check",
+    "model",
+    "train_data",
+    "train",
+    "dev_data",
+    "pick",
+    "publish",
+    "load_check",
+    "test_data"
+  ],
+  "run": "t1_r1",
+  "run_id": "20261128-r1",
+  "script_sha256": "237ccfe971c87f2a8070f1f4fccecc96f104a65622203a6d01ab91c151cace30",
+  "sha256": {
+    "ds_text_check.json": {
+      "bytes": 6909,
+      "sha256": "5477513095773417781c6aa827218e0dfab7ff545809c078e36e2679c384b727"
+    },
+    "e3_metrics.json": {
+      "bytes": 1958,
+      "sha256": "9402c57f6e230095785ce8059521bdea1b61e9220e8d072b2922f90ac80e2e26"
+    },
+    "hyps/base_initial_prompt_per_window.jsonl": {
+      "bytes": 735907,
+      "sha256": "b319e9031845b34568bebbaa7d0234f97668eeb2070b6dcd068b72c9898db60f"
+    },
+    "hyps/pick_epoch_1.jsonl": {
+      "bytes": 1097869,
+      "sha256": "e94b2dc24f67725b76a0562acb242d8fdd2b2f129d6caa7c378ae11946046c30"
+    },
+    "hyps/pick_epoch_2.jsonl": {
+      "bytes": 1055548,
+      "sha256": "551a7a3a53ebd6854dca9808b796c209b974ea1caf350ed7e708b4245aeee84b"
+    },
+    "hyps/pick_epoch_3.jsonl": {
+      "bytes": 1044386,
+      "sha256": "a0438cb0c0e7ee214a74109a0691ac2434e1cd85f0f51ab6ff4e1c204b4604b8"
+    },
+    "hyps/t1.jsonl": {
+      "bytes": 11873378,
+      "sha256": "f72c26f4925032fa6169bbb92e4e2bd5d33191b2cb25de56447fcdcac4623261"
+    },
+    "hyps/t1_per_window.jsonl": {
+      "bytes": 754976,
+      "sha256": "7b633e4dd87dea2e5f3c207ac3e9b89634acb57940e65cef08fb791dc026577f"
+    },
+    "items/ami_dev.json": {
+      "bytes": 448510,
+      "sha256": "5a2bb29205bd18c923a8bb6233ee159464d304c90234b9942c6569b009e013b7"
+    },
+    "items/ami_test.json": {
+      "bytes": 2668721,
+      "sha256": "115a17c7a106bb947af07e5581a2e4c30591c100b7ffb55572e8cf746644074d"
+    },
+    "items/pf_chunks.json": {
+      "bytes": 24746,
+      "sha256": "223d95e1815ae37583102330bacfefaf6f7a4d8a7f267ea59120b0f531b4a656"
+    },
+    "items/podcastfillers_test_events.json": {
+      "bytes": 302359,
+      "sha256": "6b74b3966ef32537c74efab6bd34904df91b7f1ab3b01ec7e0b18245660b69e2"
+    },
+    "licence/podcastfillers/LICENSE_ANNOTATIONS_ADOBE_RESEARCH_LICENSE.txt": {
+      "bytes": 3282,
+      "sha256": "8540d54c7b5b80d0cfc4dd8a09039cfde64f706a31f379dd6232fd7d9e1b4242"
+    },
+    "licence/podcastfillers/LICENSE_AUDIO.csv": {
+      "bytes": 15533,
+      "sha256": "19d5384432c077fb000d122001eb140ce4fab0938555d7b190526d729f60e356"
+    },
+    "load_check.json": {
+      "bytes": 124,
+      "sha256": "75131e7fd2a7a1528a9b7ca216e6d652395b66b46158c0f8564bbb68e7ca4fc2"
+    },
+    "merge/epoch_1.json": {
+      "bytes": 348,
+      "sha256": "6b1115746ad3e640aab017a157a14d0f2a01973a8f02a886e2d9b595bac7b71a"
+    },
+    "merge/epoch_2.json": {
+      "bytes": 348,
+      "sha256": "cf9fb4c09e477cd70bb4a6ff71d46da0ded9b13ea3ddb4f9f3eeb22a482044b8"
+    },
+    "merge/epoch_3.json": {
+      "bytes": 348,
+      "sha256": "7b762a1bee42faf1298db0cad372432c139b186d8ab7ded05de086c36304495a"
+    },
+    "model_check.json": {
+      "bytes": 1660,
+      "sha256": "2931cd92dbd810da2555116b42ecd87ee11bf4d15e6afa59185dbc820eef30ba"
+    },
+    "pick.json": {
+      "bytes": 1530,
+      "sha256": "645d016cc93dc3da9ab9e3d8cb28d3142beed26d709d1a1f4b99a055aa57976b"
+    },
+    "pins/ami_dev_headsets.json": {
+      "bytes": 16359,
+      "sha256": "3e61b434c82ad5a7a4056c3d135cc3e0aade81eedffe3fa1cfc4de110ec20147"
+    },
+    "pins/ami_test_headsets.json": {
+      "bytes": 35847,
+      "sha256": "6a5da19cb39d7b159977b5ba55559912f3a41656748793221d773bfcd740a45b"
+    },
+    "pins/podcastfillers.json": {
+      "bytes": 4816,
+      "sha256": "6b0cfa863479fd50b4f1ff5579d5d33b519657641d377b56933125a6837e30ac"
+    },
+    "probes/ami_disfluency_probe.json": {
+      "bytes": 2450,
+      "sha256": "b9aa002140d983f97e8b70bd2eee66450c42b26b14ded80a8c477838a846c766"
+    },
+    "probes/podcastfillers_csv_probe.json": {
+      "bytes": 996,
+      "sha256": "e1cbf98796ff1fbfbbc1996c202667677474ff7564cab35425fb7dbe5c6873f4"
+    },
+    "progress.json": {
+      "bytes": 257,
+      "sha256": "5934f4535068118de98386eb41b199a3c392ab87defda57335e21f601d87023c"
+    },
+    "publish.json": {
+      "bytes": 1185,
+      "sha256": "6c767d124016c3c4397cc8d1aa27ddfc2f23f90f3d3e43d0ce910c87697c2b54"
+    },
+    "train_report.json": {
+      "bytes": 16296,
+      "sha256": "07cf4239d165405f76ae0d633c5371989843791b3cf61d7add0134f7867c8d68"
+    },
+    "units/t1.json": {
+      "bytes": 19821,
+      "sha256": "72699b9e324a39fbdf347c1af72cee4ac4485d2e2d978924238c1e45fbb0291b"
+    }
+  },
+  "status": "error",
+  "steps": {
+    "train_data": {
+      "train": 4500,
+      "validation": 250
+    }
+  },
+  "versions": {
+    "ctranslate2": "4.9.0",
+    "faster_whisper": "1.2.1"
+  }
+}

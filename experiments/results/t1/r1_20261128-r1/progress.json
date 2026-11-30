@@ -1,0 +1,15 @@
+{
+  "done": [
+    "ds_check",
+    "model",
+    "train_data",
+    "train",
+    "dev_data",
+    "pick",
+    "publish",
+    "load_check",
+    "test_data",
+    "e3_t1"
+  ],
+  "script_sha256": "237ccfe971c87f2a8070f1f4fccecc96f104a65622203a6d01ab91c151cace30"
+}

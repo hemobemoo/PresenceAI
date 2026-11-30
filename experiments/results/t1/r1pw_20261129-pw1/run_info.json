@@ -1,0 +1,69 @@
+{
+  "build": {
+    "repo_commit": "288a01abf46caaea4df8c6bf9d4b99d664ddd988",
+    "repo_dirty": false,
+    "run_id": "20261129-pw1"
+  },
+  "elapsed_s": 4855.7,
+  "platform": "Linux-6.6.159+-x86_64-with-glibc2.39",
+  "python": "3.13.16 (main, Oct  1 2026, 15:40:24) [GCC 13.3.0]",
+  "resumed_stages": [],
+  "run": "t1_r1_per_window",
+  "run_id": "20261129-pw1",
+  "script_sha256": "9647ff4867d1c20d1c9d8784691c19be317fba237c8c51a47e190f1a1890d195",
+  "sha256": {
+    "hyps/base_initial_prompt_per_window.jsonl": {
+      "bytes": 5730398,
+      "sha256": "f0fc019bb78d1925334a69afdf552d4be585606ff5e0a7c24a7999d2f43c8dbc"
+    },
+    "hyps/t1_per_window.jsonl": {
+      "bytes": 5968587,
+      "sha256": "b46e7c879ff09fb39728a5c8a8545f58da8c7037241787334f82c2d59df32ec4"
+    },
+    "items/pf_chunks.json": {
+      "bytes": 131815,
+      "sha256": "026259b8bd72ae5ece420d4ead1b2293ccfea433b4bfcd9a0f372c2c8954b0d0"
+    },
+    "items/podcastfillers_test_events.json": {
+      "bytes": 302359,
+      "sha256": "6b74b3966ef32537c74efab6bd34904df91b7f1ab3b01ec7e0b18245660b69e2"
+    },
+    "model_check.json": {
+      "bytes": 1660,
+      "sha256": "2931cd92dbd810da2555116b42ecd87ee11bf4d15e6afa59185dbc820eef30ba"
+    },
+    "per_window_metrics.json": {
+      "bytes": 5236,
+      "sha256": "48c3d525b2eafa38d7d877c0790b795f3696a743c77240d3ecd72f781da891c2"
+    },
+    "probes/podcastfillers_csv_probe.json": {
+      "bytes": 996,
+      "sha256": "e1cbf98796ff1fbfbbc1996c202667677474ff7564cab35425fb7dbe5c6873f4"
+    },
+    "progress.json": {
+      "bytes": 168,
+      "sha256": "0ea1ac1b5624bce9df9213e531f2864ba4120c3db93346397d34f0b890d5887c"
+    },
+    "t1_model_check.json": {
+      "bytes": 913,
+      "sha256": "ea0de99b6b7dcd8a30f06cd16d20ae552e0558947120dbee4688cc1a2c884529"
+    },
+    "units/base_initial_prompt_per_window.json": {
+      "bytes": 2037,
+      "sha256": "49e23446a36627702eab2afd8135711b43fc35b102a2567fea5b0cea48c079bd"
+    },
+    "units/t1_per_window.json": {
+      "bytes": 2039,
+      "sha256": "417b1ff097032b516279da0b08667463ac04e78f3243b00aa27005bcab19b630"
+    }
+  },
+  "status": "ok",
+  "t1_published": {
+    "commit": "838c0cd1bcbf9b0bb8954c3671c845965ffefcc4",
+    "repo": "Heemo-Beemo/presenceai-whisper-small-verbatim"
+  },
+  "versions": {
+    "ctranslate2": "4.9.0",
+    "faster_whisper": "1.2.1"
+  }
+}

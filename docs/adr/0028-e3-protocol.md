@@ -292,6 +292,33 @@ pass rule, and **ADR 0026 §4 is unchanged**. Per-window decoding is **not an ap
   run**: both conditions are run there (base model for the first, T1 for the second), and reported
   next to T1 in the same table.
 
+**Amendment, 2026-11-29 (owner).**
+
+- **Reason:** in run T1-r1 (ADR 0029 §13) the first planner made chunks as short as 8 ms. These
+  were the remainder of a region cut every 30 s, and the part of a pause that a full neighbour
+  could not take. faster-whisper's word alignment fails on a chunk under one 10 ms log-mel frame.
+- **No per-window number existed when this was changed.** The two episodes decoded before the
+  stop were never scored, and they are decoded again.
+- **The chunking method now reads as follows** (`e3.per_window`, `chunks.py`):
+  - Regions join a chunk as before, with each chunk **at most 30 s**.
+  - A single speech region longer than 30 s is cut into the **fewest equal parts of at most
+    30 s**, so no remainder sliver is left.
+  - **Pauses:** each side of a pause reaches to its middle, as far as its 30 s allows. Whatever
+    one side cannot take of its half goes to the **other side**, as far as that side's 30 s
+    allows.
+  - **Unclaimed pause parts:** a pause part that no chunk can take is decoded on its own (equal
+    parts of at most 30 s) if it is **1 s or longer**. A shorter one is **not decoded**.
+  - **Reporting:** the skipped parts are reported per episode: their count, their seconds, and
+    the annotated PodcastFillers Uh/Um events that overlap them.
+  - **One chunk plan per episode**, written before any decoding, is used for **both** rows, base
+    + `initial_prompt` per window and T1 per window.
+  - **Safety check:** a decoded chunk under 0.1 s stops the run before decoding. With the app's
+    VAD (speech of at least 0.25 s) none is expected.
+- Tested: a leftover speech remainder, a leftover pause half, a skipped pause part under 1 s and a
+  decoded one of 1 s or more, plus a minimum-length check on random VAD-like input.
+- **Where it runs:** a per-window-only Colab run on the published T1-r1 (ADR 0029 §14). The E3
+  numbers of T1-r1 are unchanged.
+
 ## Consequences
 
 - **PodcastFillers prompt baseline (owner, 2026-11-28): option (b)**, §12. The §1 conditions stay
