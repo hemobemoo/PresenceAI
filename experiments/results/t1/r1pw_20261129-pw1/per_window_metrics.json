@@ -1,0 +1,186 @@
+{
+  "base_initial_prompt_per_window": {
+    "podcastfillers_test": {
+      "bootstrap_unit": "episode",
+      "deciding": false,
+      "f1": 0.7911185941281701,
+      "f1_ci95": [
+        0.747876620473849,
+        0.820488610881624
+      ],
+      "fn": 1285,
+      "fp": 700,
+      "precision": 0.8430141287284144,
+      "precision_is_lower_bound": true,
+      "recall": 0.7452418715305313,
+      "report_only": true,
+      "tp": 3759,
+      "units": 20
+    }
+  },
+  "plan": {
+    "conditions": [
+      "base_initial_prompt_per_window",
+      "t1_per_window"
+    ],
+    "cut": "pause_midpoint_overflow",
+    "decoding": "e3.decoding",
+    "long_region": "equal_parts",
+    "max_chunk_s": 30.0,
+    "min_unclaimed_pause_s": 1.0,
+    "same_plan_for_all_conditions": true,
+    "sets": [
+      "podcastfillers_test"
+    ],
+    "vad": "default.yaml speech.vad"
+  },
+  "skipped_pause_parts": {
+    "per_episode": {
+      "Beer Tour Guy Podcast_Episode 12 - Mark Larson - Falling Down Beer Company": {
+        "parts": 2,
+        "seconds": 0.304,
+        "uh_um_events": 289,
+        "uh_um_events_overlapping": 0
+      },
+      "Between You & Me Podcast_Ep 54_MORIAH SMALLBONE Becoming a Lead Lady": {
+        "parts": 1,
+        "seconds": 0.168,
+        "uh_um_events": 189,
+        "uh_um_events_overlapping": 0
+      },
+      "Break The Cycle_Episode 7 Patriarchy": {
+        "parts": 6,
+        "seconds": 1.632,
+        "uh_um_events": 339,
+        "uh_um_events_overlapping": 0
+      },
+      "CEO Interview 2017_Pat Finn": {
+        "parts": 0,
+        "seconds": 0,
+        "uh_um_events": 308,
+        "uh_um_events_overlapping": 0
+      },
+      "Claire Zorn_'Turns Out I Had More Things To Write Down!'": {
+        "parts": 1,
+        "seconds": 0.184,
+        "uh_um_events": 130,
+        "uh_um_events_overlapping": 0
+      },
+      "Design Story_025 Moira Cullen Design is Soft Power": {
+        "parts": 1,
+        "seconds": 0.944,
+        "uh_um_events": 122,
+        "uh_um_events_overlapping": 1
+      },
+      "Food as medicine_Integrative Medicine": {
+        "parts": 5,
+        "seconds": 2.008,
+        "uh_um_events": 262,
+        "uh_um_events_overlapping": 0
+      },
+      "Footy for Two_Transfers and Fantasy League": {
+        "parts": 4,
+        "seconds": 2.584,
+        "uh_um_events": 205,
+        "uh_um_events_overlapping": 1
+      },
+      "Free Podcast Day_Home Grown Girls – Apr 7 2018": {
+        "parts": 1,
+        "seconds": 0.08,
+        "uh_um_events": 300,
+        "uh_um_events_overlapping": 0
+      },
+      "Public Access America_Obama Foundation Town Hall Europe": {
+        "parts": 22,
+        "seconds": 6.936,
+        "uh_um_events": 272,
+        "uh_um_events_overlapping": 0
+      },
+      "Spaces Podcast_Evolution of Architecture I": {
+        "parts": 5,
+        "seconds": 1.128,
+        "uh_um_events": 654,
+        "uh_um_events_overlapping": 0
+      },
+      "Suzanne Toro_Fall Food Recipes & Wisdom {Food Alchemy}": {
+        "parts": 1,
+        "seconds": 0.088,
+        "uh_um_events": 53,
+        "uh_um_events_overlapping": 0
+      },
+      "The Booktopia Books Podcast_John Birmingham on How to Be a Writer": {
+        "parts": 6,
+        "seconds": 2.088,
+        "uh_um_events": 197,
+        "uh_um_events_overlapping": 1
+      },
+      "The Genealogy Happy Hour_Episode 20_Privacy": {
+        "parts": 1,
+        "seconds": 0.288,
+        "uh_um_events": 176,
+        "uh_um_events_overlapping": 0
+      },
+      "The Housing Hour_History of Coal Creek Miners": {
+        "parts": 3,
+        "seconds": 0.424,
+        "uh_um_events": 157,
+        "uh_um_events_overlapping": 0
+      },
+      "The RegenNarration_79. Gondwana Link The most exciting restoration at scale in Australia, with Keith Bradby OAM": {
+        "parts": 16,
+        "seconds": 5.68,
+        "uh_um_events": 187,
+        "uh_um_events_overlapping": 0
+      },
+      "Tin Pan Alley_On the Road Charlotte Eriksson": {
+        "parts": 8,
+        "seconds": 2.44,
+        "uh_um_events": 203,
+        "uh_um_events_overlapping": 0
+      },
+      "Wine and Popcorn_Ep 023 Olivia Pope Stuntin Like Her Daddy Scandal Ep 8 Season 5": {
+        "parts": 3,
+        "seconds": 0.96,
+        "uh_um_events": 247,
+        "uh_um_events_overlapping": 0
+      },
+      "artwarez_Buen Vivir. Interview with Penny Travlou": {
+        "parts": 2,
+        "seconds": 0.888,
+        "uh_um_events": 570,
+        "uh_um_events_overlapping": 0
+      },
+      "g1 pdcst_Foodie Call #11 The 2016 Digest": {
+        "parts": 6,
+        "seconds": 1.176,
+        "uh_um_events": 184,
+        "uh_um_events_overlapping": 0
+      }
+    },
+    "total": {
+      "parts": 94,
+      "seconds": 30.0,
+      "uh_um_events": 5044,
+      "uh_um_events_overlapping": 3
+    }
+  },
+  "t1_per_window": {
+    "podcastfillers_test": {
+      "bootstrap_unit": "episode",
+      "deciding": false,
+      "f1": 0.8508609786944256,
+      "f1_ci95": [
+        0.8080156236732614,
+        0.8814349412241589
+      ],
+      "fn": 671,
+      "fp": 862,
+      "precision": 0.8353390639923591,
+      "precision_is_lower_bound": true,
+      "recall": 0.8669706582077716,
+      "report_only": true,
+      "tp": 4373,
+      "units": 20
+    }
+  }
+}
