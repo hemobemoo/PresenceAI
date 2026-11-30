@@ -72,9 +72,9 @@ def test_pick_rule_and_publish_repo_are_the_owners_q2_q3():
     assert TR["publish"]["token_env"] == "HF_TOKEN"  # noqa: S105 (a variable name)
 
 
-def test_adr_0029_is_proposed_and_names_the_rules():
+def test_adr_0029_is_accepted_and_names_the_rules():
     text = (REPO / "docs" / "adr" / "0029-t1-r1.md").read_text(encoding="utf-8")
-    assert "Status: **proposed**" in text
+    assert "Status: **accepted** (owner, 2026-11-30" in text
     assert "never by re-running r1 after its test numbers are seen" in text
     assert "the line is not moved" in text
 

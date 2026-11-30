@@ -3,7 +3,7 @@
 # every run is reported, and the model pick stays on dev only (owner, 2026-11-28, ADR 0029).
 
 t1:
-  r1:                                # ADR 0029 (proposed): T1-r1, whisper-small, DisfluencySpeech only
+  r1:                                # ADR 0029 (accepted): T1-r1, whisper-small, DisfluencySpeech only
     base_model: whisper_small        # configs/models.yaml asr.whisper_small, the app's revision
     data: [disfluencyspeech_train]   # T1 text builder (ADR 0027 §1); validation is for the pick only
     seed: 20261128
