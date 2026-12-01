@@ -154,6 +154,18 @@ FINAL_06 still lists `whisper-large-v3-turbo` as a base model. It is **future wo
     runs again.
   - **Fixed in the code:** the stage now runs unless every file the next stages need exists.
     Later builds have the fix.
+- **Clip bug, found on the second resume:** the AMI clip write gave "FLAC" as the subtype, not
+  the format, so soundfile could not write to memory. The run stopped before the first clip;
+  nothing had been trained.
+  - **Fix:** `audioclip.py`, with a test on synthetic audio. It writes 16-bit FLAC, and the clip
+    reads back exactly. A segment that ends up to 0.5 s past its file is cut at the file's end,
+    the same rule the data run checked (ADR 0027). Anything else out of range stops the run.
+  - **A new build means a new run:** the script's hash changed, so the run is renamed
+    **`20261201-r2`**, in a new Drive folder. Only the builder check and the model check (about
+    10 min) are redone; the headsets come from the cache.
+  - **Same runtime:** the owner uploads the new script into the open GPU session; no new runtime
+    is needed. Nothing was trained under the old name, so no result is replaced: the values are
+    unchanged and no test number exists.
 
 ## Consequences
 

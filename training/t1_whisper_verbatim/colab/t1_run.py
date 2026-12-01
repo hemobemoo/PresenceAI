@@ -44,6 +44,7 @@ for name, b64 in MODULES.items():
     (LIB / name).write_bytes(base64.b64decode(b64))
 sys.path.insert(0, str(LIB))
 
+import audioclip  # noqa: E402
 import chunks  # noqa: E402
 import e3_run as e3  # noqa: E402  (the built E3 script: same protocol, same code)
 import perwindow  # noqa: E402
@@ -128,11 +129,8 @@ def stage_ami_train():
     """AMI training clips from the pinned T1 manifest (ADR 0027 §6, ADR 0030 §1): the manifest is
     rebuilt from the pinned annotation zip and must hash to the pin; each segment is cut from
     its pinned headset at 16 kHz and stored as FLAC with the manifest's T1 text."""
-    import io
-
     import pyarrow as pa
     import pyarrow.parquet as pq
-    import soundfile as sf
 
     out = WORK / "ami_manifest"
     summary = prepare_data.build(e3.ami_root(), e3.CONFIG, out)
@@ -158,10 +156,9 @@ def stage_ami_train():
         fetch.download(url, dest, pins[name], cache_dir=e3.cache("ami_headsets"))
         x = e3.decode_audio(dest)
         for s in ss:
-            buf = io.BytesIO()
-            sf.write(buf, x[int(s["start_s"] * 16000) : int(s["end_s"] * 16000)], 16000, "FLAC")
+            clip = audioclip.flac_bytes(audioclip.cut(x, s["start_s"], s["end_s"]))
             ids.append(f"ami_{meeting}_{s['agent']}_{s['start_s']:.2f}")
-            audio.append(buf.getvalue())
+            audio.append(clip)
             text.append(s["text"])
         dest.unlink()  # local disk: one headset at a time
     (WORK / "ami").mkdir(parents=True, exist_ok=True)

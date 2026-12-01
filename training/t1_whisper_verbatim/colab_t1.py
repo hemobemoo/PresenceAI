@@ -65,6 +65,7 @@ MODULES = {
     "t1merge.py": HERE / "t1merge.py",
     "perwindow.py": HERE / "colab" / "perwindow.py",
     "prepare_data.py": HERE / "prepare_data.py",
+    "audioclip.py": HERE / "audioclip.py",
 }
 TIMEOUT_S = 11 * 3600
 RUNS = ("r1", "r2")

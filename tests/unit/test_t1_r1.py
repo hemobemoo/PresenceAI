@@ -291,6 +291,7 @@ def test_build_embeds_the_e3_script_and_orders_the_stages(tmp_path):
         "t1pick.py",
         "perwindow.py",
         "prepare_data.py",
+        "audioclip.py",
     }
     e3body = base64.b64decode(mods["e3_run.py"]).decode("utf-8")
     ast.parse(e3body)
@@ -761,3 +762,26 @@ def test_fetch_build_caches_only_the_pinned_training_headsets_on_a_cpu_runtime(t
     assert "fetch.require_colab()" in body and 'cached_ok(name, CONFIG["pins"][name])' in body
     mods = json.loads(_between(body, 'MODULES = json.loads(r"""'))
     assert set(mods) == {"fetch_public_data.py"}
+
+
+def test_ami_clips_are_written_as_flac_and_read_back_exactly():
+    """Run 20261130-r2 stopped on the clip write (format given as the subtype)."""
+    import io
+
+    import numpy as np
+    import soundfile as sf
+
+    audioclip: Any = _load("audioclip", T1 / "audioclip.py")
+    t = np.arange(3 * 16000) / 16000
+    x = (0.3 * np.sin(2 * np.pi * 220 * t)).astype("float32")
+    clip = audioclip.cut(x, 0.5, 2.25)
+    data = audioclip.flac_bytes(clip)
+    assert data[:4] == b"fLaC"
+    y, sr = sf.read(io.BytesIO(data), dtype="float32")
+    assert sr == 16000 and len(y) == len(clip) == 28000
+    assert np.max(np.abs(y - clip)) < 1e-4  # 16-bit: lossless up to quantisation
+    assert len(audioclip.cut(x, 2.5, 3.4)) == 8000  # ends 0.4 s past the file: cut at its end
+    with pytest.raises(ValueError):
+        audioclip.cut(x, 2.9, 3.6)  # more than 0.5 s past the end of the headset
+    with pytest.raises(ValueError):
+        audioclip.cut(x, 1.0, 1.0)  # empty
