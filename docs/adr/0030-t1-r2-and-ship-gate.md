@@ -117,6 +117,29 @@ FINAL_06 still lists `whisper-large-v3-turbo` as a base model. It is **future wo
   class.
 - **The GPU:** the free T4 time is spent on r2.
 
+### 9. Run `20261130-r2` (2026-12-01): stopped at the first AMI training headset
+
+- **Done:** the builder check and the model check. The AMI manifest was rebuilt and **matched its
+  pin** (`ami_train_manifest.json`).
+- **Stop:** the AMI server answered **503** to Colab's GPU machine on the first headset,
+  `ES2003d.Headset-0`, for the whole retry schedule (about 48 min). Status `error`; no headset
+  reached Colab or the Drive cache.
+- **The server was up for other machines:**
+  - minutes later it answered other machines at once (HTTP 200, header requests only);
+  - a probe from the same Colab session got 503 in 5 of 6 requests.
+- **Not used: the `edinburghcstr/ami` Hugging Face mirror.** Same licence, but its audio is cut
+  into its own utterance segments, not the pinned headset files. The manifest segments could not
+  all be rebuilt from it, and the pins could not be checked. It would be different training data,
+  so a new run and a new ADR.
+- **Fix:** `colab_t1.py build-fetch` builds a notebook for a **CPU runtime**, which uses no GPU
+  quota.
+  - **What it fetches:** the 140 pinned training headsets, one at a time from the official site,
+    each checked against its pin, into the Drive cache (110 GB free).
+  - **Retries:** a refused file is retried 3 times (30, 60, 120 s), then left for the next pass,
+    every 5 min.
+  - **No rebuild of r2:** the T1-r2 run takes pinned headsets from the cache first, so its build
+    stays the same.
+
 ## Consequences
 
 - PR-5 ends with r2's numbers (pass or fail), the cross-run pick, the gate's decision, and the

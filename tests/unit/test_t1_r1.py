@@ -742,3 +742,21 @@ def test_final_refuses_different_dev_items(tmp_path, monkeypatch):
     _final_fixture(tmp_path, monkeypatch, {"r1": True, "r2": True}, dev_same=False)
     with pytest.raises(ValueError, match="AMI dev items differ"):
         ct1.final("t")
+
+
+def test_fetch_build_caches_only_the_pinned_training_headsets_on_a_cpu_runtime(tmp_path):
+    nb = json.loads(ct1.build_fetch("t", tmp_path).read_text(encoding="utf-8"))
+    cells = ["".join(c["source"]) for c in nb["cells"] if c["cell_type"] == "code"]
+    src = "".join(cells)
+    assert "nvidia-smi" not in src and "pip install" not in src and "HF_TOKEN" not in src
+    assert nb["metadata"].get("accelerator") is None  # CPU: no GPU quota
+    assert "MyDrive/presenceai_data" in src and "MyDrive/presenceai_p4/amifetch_t" in src
+    body = (tmp_path / "ami_fetch.py").read_text(encoding="utf-8")
+    ast.parse(body)
+    cfg = json.loads(_between(body, 'CONFIG = json.loads(r"""'))
+    pins = json.loads((REPO / "configs" / "pins" / "ami_headsets.json").read_text("utf-8"))
+    assert cfg["pins"] == pins["sha256"] and len(cfg["pins"]) == 140
+    assert cfg["url"].startswith("https://groups.inf.ed.ac.uk/ami/")  # official site only
+    assert "fetch.require_colab()" in body and 'cached_ok(name, CONFIG["pins"][name])' in body
+    mods = json.loads(_between(body, 'MODULES = json.loads(r"""'))
+    assert set(mods) == {"fetch_public_data.py"}

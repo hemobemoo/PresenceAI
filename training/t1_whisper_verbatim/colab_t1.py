@@ -174,6 +174,59 @@ def build(run_id: str, out: Path = BUILD_DIR, platform: str = "colab", run: str 
     return ci.write_build(out, "t1_run.py", body, f"T1{run.upper()}_{run_id}.ipynb", nb)
 
 
+FETCH_TEMPLATE = HERE / "colab" / "ami_fetch.py"
+FETCH_TIMEOUT_S = 11 * 3600
+AMI_TRAIN_PINS = REPO / "configs" / "pins" / "ami_headsets.json"
+
+
+def build_fetch(run_id: str, out: Path = BUILD_DIR) -> Path:
+    """The 140 pinned AMI training headsets into the Drive cache, on a CPU runtime (ADR 0030 §1):
+    the AMI server refused Colab's GPU machine in run 20261130-r2. No GPU, no token."""
+    ev = yaml.safe_load((REPO / "configs" / "evaluation.yaml").read_text(encoding="utf-8"))
+    pins = json.loads(AMI_TRAIN_PINS.read_text(encoding="utf-8"))["sha256"]
+    cfg = {
+        "url": ev["public_data"]["ami_headset"]["url"],
+        "pins": pins,
+        "time_limit_s": FETCH_TIMEOUT_S,
+    }
+    mod = (REPO / "scripts" / "fetch_public_data.py").read_bytes()
+    body = (
+        FETCH_TEMPLATE.read_text(encoding="utf-8")
+        .replace("__CONFIG_JSON__", json.dumps(cfg, ensure_ascii=True))
+        .replace("__BUILD_JSON__", json.dumps({"run_id": run_id, **ci.repo_commit()}))
+        .replace(
+            "__MODULES_JSON__",
+            json.dumps({"fetch_public_data.py": base64.b64encode(mod).decode("ascii")}),
+        )
+    )
+    nb = ci.notebook(
+        title=f"PresenceAI: AMI training headsets into the Drive cache, `{run_id}` (ADR 0030 §1)",
+        steps=(
+            "1. Open this in a **new browser tab**, as its own notebook. Runtime > Change runtime "
+            "type > **CPU** (no GPU: this uses none of your GPU quota).\n"
+            "2. Runtime > Run all; allow Google Drive when asked. No secret is needed.\n"
+            f"3. It fetches the {len(pins)} pinned training headsets (about 8 GB) from the "
+            "official AMI site, checks each against its pin and keeps it in "
+            "`MyDrive/presenceai_data/ami_headsets/`. A file the server refuses is tried "
+            "again on the next pass (every few minutes), so let it run; you can close the tab "
+            "while it runs.\n"
+            "4. When it prints `AMI FETCH DONE: status=ok`, re-run the T1-r2 notebook's run "
+            "cell: it takes the headsets from the cache.\n"
+            "5. If it stops early, Run all again: cached files are skipped.\n"
+        ),
+        script_name="ami_fetch.py",
+        body=body,
+        out_dir="amifetch",
+        zip_stem=f"amifetch_{run_id}",
+        timeout_s=FETCH_TIMEOUT_S,
+        gpu=None,
+        drive_folder=f"presenceai_p4/amifetch_{run_id}",
+        out_env="P4_OUT",
+        cache_folder="presenceai_data",
+    )
+    return ci.write_build(out, "ami_fetch.py", body, f"AMIFETCH_{run_id}.ipynb", nb)
+
+
 def pw_config() -> dict[str, Any]:
     cfg = load_config()
     info = json.loads((RESULTS / f"r1_{PW_SOURCE_RUN}" / "run_info.json").read_text("utf-8"))
@@ -517,7 +570,16 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
     ap.add_argument(
         "action",
-        choices=["build", "ingest", "compare", "final", "build-pw", "ingest-pw", "compare-pw"],
+        choices=[
+            "build",
+            "ingest",
+            "compare",
+            "final",
+            "build-pw",
+            "ingest-pw",
+            "compare-pw",
+            "build-fetch",
+        ],
     )
     ap.add_argument("--run-id", required=True)
     ap.add_argument("--run", choices=RUNS, default="r1", help="build, ingest, compare")
@@ -526,6 +588,8 @@ def main(argv: list[str] | None = None) -> int:
     args = ap.parse_args(argv)
     if args.action == "build":
         print(f"built {build(args.run_id, platform=args.platform, run=args.run)}")
+    elif args.action == "build-fetch":
+        print(f"built {build_fetch(args.run_id)}")
     elif args.action == "final":
         print(json.dumps(final(args.run_id), indent=2))
     elif args.action == "build-pw":
