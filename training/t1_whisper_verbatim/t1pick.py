@@ -38,6 +38,33 @@ def pick(cands: Sequence[Mapping[str, Any]], tie_within: float) -> dict[str, Any
     }
 
 
+def pick_across_runs(cands: Sequence[Mapping[str, Any]], tie_within: float) -> dict[str, Any]:
+    """ADR 0030 §3: cands {run, f1, wer} are each run's own dev pick, in run order. The same rule
+    as `pick`; a full tie goes to the earlier run."""
+    order = {c["run"]: i for i, c in enumerate(cands, 1)}
+    res = pick([{**c, "epoch": order[c["run"]]} for c in cands], tie_within)
+    runs = {i: r for r, i in order.items()}
+    return {
+        "picked_run": runs[res["picked_epoch"]],
+        "scores": [
+            {"run": runs[s["epoch"]], **{k: s[k] for k in ("score", "mean_wer")}}
+            for s in res["scores"]
+        ],
+        "tied_runs": [runs[i] for i in res["tied_epochs"]],
+        "sets": res["sets"],
+        "tie_within": tie_within,
+    }
+
+
+def ship_gate(picked: str, runs: Sequence[str], passed: Mapping[str, bool]) -> str | None:
+    """ADR 0030 §4: the dev pick ships only if it passes ADR 0026 §4; else the other run's pick
+    if it passes (in run order); else None: the app stays on base whisper-small."""
+    for run in [picked, *(r for r in runs if r != picked)]:
+        if passed[run]:
+            return run
+    return None
+
+
 DECIDING = ("ami_test", "podcastfillers_test")
 
 

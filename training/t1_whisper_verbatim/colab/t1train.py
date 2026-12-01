@@ -1,6 +1,6 @@
 """T1 training, run by t1_run.py in its own process on Colab (ADR 0029 §2).
 
-    python t1train.py train <args.json>   # Unsloth LoRA on DisfluencySpeech train
+    python t1train.py train <args.json>   # Unsloth LoRA on the run's training parquet files
 
 Its own process, so the GPU is free afterwards and Unsloth's patches never reach the merge
 (t1merge.py, plain numpy) or the E3 decoding. Writes only the paths named in args.json; prints no
@@ -75,7 +75,8 @@ def train(a):
     model.generation_config.forced_decoder_ids = None
 
     rows, dropped = [], 0
-    for r in pq.read_table(a["data"]).to_pylist():
+    files = a["data"] if isinstance(a["data"], list) else [a["data"]]
+    for r in (r for f in files for r in pq.read_table(f).to_pylist()):
         ids = proc.tokenizer(r["text"]).input_ids
         if len(ids) > hp["max_label_tokens"]:
             dropped += 1
@@ -145,6 +146,7 @@ def train(a):
         Path(a["ckpt_dir"]).glob("checkpoint-*"), key=lambda p: int(p.name.split("-")[1])
     )
     report = {
+        "files": [f"{Path(f).parent.name}/{Path(f).name}" for f in files],
         "rows_used": len(rows),
         "rows_dropped_label_too_long": dropped,
         "resumed": resume,

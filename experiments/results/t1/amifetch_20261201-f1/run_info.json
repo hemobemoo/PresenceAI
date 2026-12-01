@@ -1,0 +1,19 @@
+{
+  "already_cached": 0,
+  "build": {
+    "repo_commit": "ae1510bcc264d5298d2ad3189b05e9b79f6f2e22",
+    "repo_dirty": false,
+    "run_id": "20261201-f1"
+  },
+  "cached_now": 140,
+  "elapsed_s": 2848.2,
+  "headsets": 140,
+  "missing": [],
+  "passes": 2,
+  "platform": "Linux-6.6.159+-x86_64-with-glibc2.39",
+  "python": "3.13.18 (main, Oct 26 2026, 15:28:15) [GCC 13.3.0]",
+  "refusals": 1,
+  "run_id": "20261201-f1",
+  "script_sha256": "157707a3d0d8f042d7651817dd7917af89f06047ab1664d429c6259966374da3",
+  "status": "ok"
+}

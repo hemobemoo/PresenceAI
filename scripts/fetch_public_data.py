@@ -71,6 +71,7 @@ def require_colab(env: Mapping[str, str] | None = None) -> None:
 RETRY_STATUS = {403, 429, 500, 502, 503, 504}
 # run d2: 503 after 50 files; run b4: 503 after the 6th retry; up to about 46 min per file now
 RETRY_WAITS_S = (15, 30, 60, 120, 240, 480, 900, 900)
+CACHE_HEADROOM_BYTES = 1 << 30  # keep 1 GiB free on the owner's Drive
 
 
 def _wait_s(err: Exception, attempt: int) -> float:
@@ -127,17 +128,28 @@ def cache_get(cache_dir: Path | None, name: str, expected_sha256: str | None, de
 def cache_put(
     cache_dir: Path | None, name: str, expected_sha256: str | None, src: Path, source: str
 ) -> bool:
-    """Store a verified file in the cache and its manifest; only pinned files are stored."""
+    """Store a verified file in the cache and its manifest; only pinned files are stored. The cache
+    only saves time: a cache without room (a full Drive) or a failed write skips the file and
+    the run goes on (PR-5: the 140 AMI training headsets are about 8 GB)."""
     if cache_dir is None or not expected_sha256 or sha256_of(src) != expected_sha256:
         return False
-    cache_dir.mkdir(parents=True, exist_ok=True)
     tmp = cache_dir / (name + ".part")
-    shutil.copyfile(src, tmp)
-    tmp.replace(cache_dir / name)
-    mpath = cache_dir / "cache_manifest.json"
-    manifest = json.loads(mpath.read_text(encoding="utf-8")) if mpath.exists() else {}
-    manifest[name] = {"sha256": expected_sha256, "bytes": src.stat().st_size, "source": source}
-    mpath.write_text(json.dumps(manifest, indent=1, sort_keys=True), encoding="utf-8")
+    try:
+        cache_dir.mkdir(parents=True, exist_ok=True)
+        size = src.stat().st_size
+        if shutil.disk_usage(cache_dir).free < size + CACHE_HEADROOM_BYTES:
+            print(f"cache: no room for {name} ({size} bytes); not cached", flush=True)
+            return False
+        shutil.copyfile(src, tmp)
+        tmp.replace(cache_dir / name)
+        mpath = cache_dir / "cache_manifest.json"
+        manifest = json.loads(mpath.read_text(encoding="utf-8")) if mpath.exists() else {}
+        manifest[name] = {"sha256": expected_sha256, "bytes": size, "source": source}
+        mpath.write_text(json.dumps(manifest, indent=1, sort_keys=True), encoding="utf-8")
+    except OSError as e:
+        print(f"cache: {name} not cached ({type(e).__name__}); the run goes on", flush=True)
+        tmp.unlink(missing_ok=True)
+        return False
     return True
 
 
