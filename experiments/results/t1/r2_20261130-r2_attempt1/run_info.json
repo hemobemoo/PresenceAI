@@ -1,0 +1,35 @@
+{
+  "build": {
+    "repo_commit": "c3ca17ac042ce8e0b7dd9f7cbb9f2265360aff68",
+    "repo_dirty": false,
+    "run_id": "20261130-r2"
+  },
+  "elapsed_s": 2912.4,
+  "error": "Traceback (most recent call last):\n  File \"/content/t1_run.py\", line 519, in main\n    info[\"steps\"][\"train_data\"] = stage_train_data(with_ami=\"train\" not in p[\"done\"])\n                                  ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/content/t1_run.py\", line 119, in stage_train_data\n    counts[\"ami_train\"] = stage_ami_train()\n                          ~~~~~~~~~~~~~~~^^\n  File \"/content/t1_run.py\", line 158, in stage_ami_train\n    fetch.download(url, dest, pins[name], cache_dir=e3.cache(\"ami_headsets\"))\n    ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/content/e3work/lib/fetch_public_data.py\", line 182, in download\n    digest, n = _fetch_once(url, dest)\n                ~~~~~~~~~~~^^^^^^^^^^^\n  File \"/content/e3work/lib/fetch_public_data.py\", line 87, in _fetch_once\n    with urllib.request.urlopen(req, timeout=120) as r, dest.open(\"wb\") as f:  # noqa: S310\n         ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^\n  File \"/usr/lib/python3.13/urllib/request.py\", line 189, in urlopen\n    return opener.open(url, data, timeout)\n           ~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^\n  File \"/usr/lib/python3.13/urllib/request.py\", line 495, in open\n    response = meth(req, response)\n  File \"/usr/lib/python3.13/urllib/request.py\", line 604, in http_response\n    response = self.parent.error(\n        'http', request, response, code, msg, hdrs)\n  File \"/usr/lib/python3.13/urllib/request.py\", line 533, in error\n    return self._call_chain(*args)\n           ~~~~~~~~~~~~~~~~^^^^^^^\n  File \"/usr/lib/python3.13/urllib/request.py\", line 466, in _call_chain\n    result = func(*args)\n  File \"/usr/lib/python3.13/urllib/request.py\", line 613, in http_error_default\n    raise HTTPError(req.full_url, code, msg, hdrs, fp)\nurllib.error.HTTPError: HTTP Error 503: Service Unavailable\n",
+  "platform": "Linux-6.6.159+-x86_64-with-glibc2.39",
+  "python": "3.13.16 (main, Oct  1 2026, 15:40:24) [GCC 13.3.0]",
+  "resumed_stages": [],
+  "run": "t1_r2",
+  "run_id": "20261130-r2",
+  "script_sha256": "95f57f27d8b9e206605851fa3c02871acee8fa26e25e07558b27577436d3d1de",
+  "sha256": {
+    "ami_train_manifest.json": {
+      "bytes": 3664,
+      "sha256": "96d1619d326f48cb32c9697f03d1f66d0050111ac531b50eed2160200dd6654a"
+    },
+    "ds_text_check.json": {
+      "bytes": 6909,
+      "sha256": "5477513095773417781c6aa827218e0dfab7ff545809c078e36e2679c384b727"
+    },
+    "model_check.json": {
+      "bytes": 1660,
+      "sha256": "2931cd92dbd810da2555116b42ecd87ee11bf4d15e6afa59185dbc820eef30ba"
+    },
+    "progress.json": {
+      "bytes": 135,
+      "sha256": "5e5025a8ad2efb7bd51f7a6b0687c66d223bbda295fdcd828cdedbf1a6086e1b"
+    }
+  },
+  "status": "error",
+  "steps": {}
+}

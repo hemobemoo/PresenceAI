@@ -139,6 +139,13 @@ FINAL_06 still lists `whisper-large-v3-turbo` as a base model. It is **future wo
     every 5 min.
   - **No rebuild of r2:** the T1-r2 run takes pinned headsets from the cache first, so its build
     stays the same.
+- **Download run `20261201-f1` (CPU, 2026-12-01): status `ok`.**
+  - **All 140 headsets are cached**, each matching its pin, with none missing.
+  - It took 2 passes in 47 min, and the server refused 1 request.
+  - The CPU machine was not throttled the way the GPU machine was.
+  - Records: `experiments/results/t1/amifetch_20261201-f1/`, and the stopped r2 attempt's files
+    in `r2_20261130-r2_attempt1/`.
+  - The r2 run then resumes in the same GPU session, with the same build.
 
 ## Consequences
 
