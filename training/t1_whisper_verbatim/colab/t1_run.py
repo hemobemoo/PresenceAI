@@ -515,7 +515,12 @@ def main():
             info["status"] = "model_differs_from_app"
             return info
         mark(p, "model")
-        if not (WORK / "ds" / "validation.parquet").exists():
+        # every file the next stages read must exist: run 20261130-r2 had the DisfluencySpeech
+        # files from a stopped attempt but no AMI clips, and skipped the stage (ADR 0030 §9)
+        need = [WORK / "ds" / "validation.parquet"]
+        if "train" not in p["done"]:
+            need += [Path(f) for f in train_files()]
+        if not all(f.exists() for f in need):
             info["steps"]["train_data"] = stage_train_data(with_ami="train" not in p["done"])
         mark(p, "train_data")
         if "train" not in p["done"]:

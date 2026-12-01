@@ -692,6 +692,7 @@ def test_r2_build_trains_on_the_pinned_manifest_and_embeds_pw1s_plan(tmp_path, m
         'raise ValueError(f"AMI training headset {name} has no pin")',
         "tag_commits(api, info.oid)",
         'models = {"t1_per_window": (t1_model, "t1")}',
+        "need += [Path(f) for f in train_files()]",  # the AMI clips too, before training
     ):
         assert needed in body, needed
     with pytest.raises(ValueError):

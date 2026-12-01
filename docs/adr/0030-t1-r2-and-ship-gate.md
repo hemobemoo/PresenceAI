@@ -146,6 +146,14 @@ FINAL_06 still lists `whisper-large-v3-turbo` as a base model. It is **future wo
   - Records: `experiments/results/t1/amifetch_20261201-f1/`, and the stopped r2 attempt's files
     in `r2_20261130-r2_attempt1/`.
   - The r2 run then resumes in the same GPU session, with the same build.
+- **Resume bug, found on that resume:**
+  - **What went wrong:** the data stage was skipped because the DisfluencySpeech files from the
+    stopped attempt existed, though the AMI clips did not. Training then stopped on the missing
+    AMI file. Nothing had been trained.
+  - **Workaround, same build:** delete `ds/validation.parquet` on the Colab machine, so the stage
+    runs again.
+  - **Fixed in the code:** the stage now runs unless every file the next stages need exists.
+    Later builds have the fix.
 
 ## Consequences
 
